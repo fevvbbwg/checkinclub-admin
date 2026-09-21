@@ -6,13 +6,14 @@ export const metadata: Metadata = {
   description: "CheckInClub 운영 관리자 콘솔",
 };
 
-export default function RootLayout({ children }: LayoutProps<"/">) {
+export default function RootLayout({
+                                     children,
+                                   }: {
+  children: React.ReactNode;
+}) {
   return (
-    <html
-      lang="ko"
-      className="h-full antialiased"
-    >
+      <html lang="ko" className="h-full antialiased">
       <body className="min-h-full flex flex-col">{children}</body>
-    </html>
+      </html>
   );
 }
