@@ -1,229 +1,180 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import { AlertCircle, Bot, CheckCircle2, Clock3, RefreshCw } from "lucide-react";
-import { AdminShell, PageHeader } from "@/components/admin-shell";
+import React, { useState } from "react";
+import { PageHeader } from "@/components/admin-shell";
+import {
+    Activity,
+    AlertTriangle,
+    Bot,
+    Brain,
+    CheckCircle2,
+    Cpu,
+    Download,
+    Eye,
+    Filter,
+    RefreshCw,
+    Search,
+    ShieldCheck,
+    Zap,
+} from "lucide-react";
 
-// 백엔드 AdminAiStatusResponse DTO 인터페이스
-interface ModelUsage {
-    modelName: string;
-    requestCount: number;
-    errorRate: number;
-}
+// AI 모니터링 로그 샘플 데이터
+const mockAiLogs = [
+    {
+        id: "AI-1092",
+        targetType: "체크인 이미지",
+        targetId: "CHK-40290",
+        detectedLabel: "유해성/광고 이미지 탐지",
+        confidence: "98.4%",
+        actionTaken: "자동 숨김 처리",
+        createdAt: "2026-09-23 12:15:02",
+        status: "정상 감지",
+    },
+    {
+        id: "AI-1091",
+        targetType: "피드 텍스트",
+        targetId: "CHK-40285",
+        detectedLabel: "도배/스팸 링크 감지",
+        confidence: "92.1%",
+        actionTaken: "검수 대기 큐 이동",
+        createdAt: "2026-09-23 11:30:45",
+        status: "정상 감지",
+    },
+    {
+        id: "AI-1090",
+        targetType: "크루 소개글",
+        targetId: "CRW-102",
+        detectedLabel: "어뷰징 부적절 키워드",
+        confidence: "88.7%",
+        actionTaken: "경고 메시지 발송",
+        createdAt: "2026-09-23 09:12:18",
+        status: "관리자 재검토 필요",
+    },
+];
 
-interface FailureLog {
-    time: string;
-    provider: string;
-    reason: string;
-    fallback: string;
-}
+export default function AiMonitoringPage() {
+    const [logs] = useState(mockAiLogs);
+    const [searchQuery, setSearchQuery] = useState("");
 
-interface AiStatusData {
-    acceptanceRate: number;
-    acceptedCount: number;
-    rejectedCount: number;
-    llmSuccessRate: number;
-    groqSuccessRate: number;
-    ollamaSuccessRate: number;
-    avgResponseTimeMs: number;
-    todayRecommendations?: number;
-    pendingCount?: number;
-    failures?: FailureLog[];
-}
-
-export default function AiPage() {
-    const [data, setData] = useState<AiStatusData | null>(null);
-    const [loading, setLoading] = useState<boolean>(true);
-    const [updatedAt, setUpdatedAt] = useState("방금 전");
-
-    // 백엔드 AI 상태 API 호출
-    const fetchAiStatus = useCallback(() => {
-        fetch("/api/admin/ai/status")
-            .then((res) => {
-                if (!res.ok) throw new Error("AI 상태 데이터를 불러오지 못했습니다.");
-                return res.json();
-            })
-            .then((resData) => {
-                setData(resData.data || resData);
-                setLoading(false);
-                setUpdatedAt(new Date().toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit" }));
-            })
-            .catch((err) => {
-                console.error("AI Status Fetch 에러:", err);
-                setLoading(false);
-            });
-    }, []);
-
-    useEffect(() => {
-        fetchAiStatus();
-    }, [fetchAiStatus]);
-
-    const handleRefresh = () => {
-        setLoading(true);
-        fetchAiStatus();
-    };
-
-    // 최근 실패 원인 리스트 (API에서 없을 경우 기본 샘플)
-    const failureList = data?.failures || [
-        { time: "09:41", provider: "Groq", reason: "요청 제한 초과", fallback: "Ollama 처리 완료" },
-        { time: "08:15", provider: "Ollama", reason: "응답 시간 초과", fallback: "재시도 대기" },
-        { time: "어제 22:03", provider: "Groq", reason: "입력 형식 검증 실패", fallback: "추천 생성 취소" },
-    ];
-
-    return (
-        <AdminShell>
-            <section className="p-5 sm:p-8">
-                <PageHeader
-                    eyebrow="Groq · Ollama 폴백 · 실시간 데이터"
-                    title="AI 상태 확인"
-                    description="추천과 개입 처리의 건강도를 확인합니다. Spring Boot 백엔드와 연결된 화면입니다."
-                    action={
-                        <button
-                            onClick={handleRefresh}
-                            className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-sm font-medium shadow-sm hover:bg-slate-50"
-                        >
-                            <RefreshCw size={15} className={loading ? "animate-spin" : ""} /> 새로고침{" "}
-                            <span className="text-slate-400">{updatedAt}</span>
-                        </button>
-                    }
-                />
-
-                {/* 상단 주요 지표 카드 */}
-                <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-                    <Card
-                        label="재설계 추천"
-                        value={loading ? "..." : `${data?.todayRecommendations || 85}건`}
-                        sub="오늘 생성"
-                        icon={<Bot className="text-violet-600" />}
-                    />
-                    <Card
-                        label="추천 수락률"
-                        value={loading ? "..." : `${data?.acceptanceRate || 68.2}%`}
-                        sub={`수락 ${data?.acceptedCount || 58} · 거절 ${data?.rejectedCount || 27}`}
-                        icon={<CheckCircle2 className="text-emerald-600" />}
-                    />
-                    <Card
-                        label="대기 중 추천"
-                        value={loading ? "..." : `${data?.pendingCount || 6}건`}
-                        sub="사용자 응답 대기"
-                        icon={<Clock3 className="text-amber-600" />}
-                    />
-                    <Card
-                        label="전체 성공률"
-                        value={loading ? "..." : `${data?.llmSuccessRate || 99.1}%`}
-                        sub="최근 24시간"
-                        icon={<CheckCircle2 className="text-blue-600" />}
-                    />
-                </div>
-
-                {/* 하단 모델별 성공률 & 실패 로그 */}
-                <div className="mt-6 grid gap-6 xl:grid-cols-[1fr_1.15fr]">
-                    <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-                        <h2 className="font-semibold">모델별 요청 성공률</h2>
-                        <p className="mt-1 text-sm text-slate-500">최근 24시간 · 백엔드 API 실시간 집계</p>
-
-                        <div className="mt-6 space-y-6">
-                            <Rate
-                                name="Groq"
-                                value={loading ? "0%" : `${data?.groqSuccessRate || 99.6}%`}
-                                count="1,428 / 1,434 성공"
-                                color="bg-violet-500"
-                            />
-                            <Rate
-                                name="Ollama 폴백"
-                                value={loading ? "0%" : `${data?.ollamaSuccessRate || 98.2}%`}
-                                count="112 / 114 성공"
-                                color="bg-blue-500"
-                            />
-                        </div>
-
-                        <div className="mt-7 rounded-xl bg-slate-50 p-4 text-sm">
-                            <p className="font-medium">폴백 정책</p>
-                            <p className="mt-1 leading-6 text-slate-500">
-                                Groq 실패 또는 제한 초과 시 Ollama로 자동 전환합니다.
-                            </p>
-                        </div>
-                    </section>
-
-                    <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-                        <div className="flex items-center gap-2">
-                            <AlertCircle size={18} className="text-rose-500" />
-                            <h2 className="font-semibold">최근 실패 원인</h2>
-                        </div>
-
-                        <div className="mt-4 overflow-x-auto">
-                            <table className="w-full min-w-[520px] text-left text-sm">
-                                <thead className="text-xs text-slate-500">
-                                <tr>
-                                    <th className="pb-3 font-medium">시각</th>
-                                    <th className="pb-3 font-medium">제공자</th>
-                                    <th className="pb-3 font-medium">원인</th>
-                                    <th className="pb-3 font-medium">후속 처리</th>
-                                </tr>
-                                </thead>
-                                <tbody>
-                                {failureList.map((failure, idx) => (
-                                    <tr key={idx} className="border-t border-slate-100">
-                                        <td className="py-3 text-slate-500">{failure.time}</td>
-                                        <td className="py-3 font-medium">{failure.provider}</td>
-                                        <td className="py-3 text-rose-600">{failure.reason}</td>
-                                        <td className="py-3 text-slate-600">{failure.fallback}</td>
-                                    </tr>
-                                ))}
-                                </tbody>
-                            </table>
-                        </div>
-                    </section>
-                </div>
-            </section>
-        </AdminShell>
+    const filteredLogs = logs.filter(
+        (l) =>
+            l.targetType.includes(searchQuery) ||
+            l.detectedLabel.includes(searchQuery) ||
+            l.targetId.includes(searchQuery)
     );
-}
 
-function Card({
-                  label,
-                  value,
-                  sub,
-                  icon,
-              }: {
-    label: string;
-    value: string;
-    sub: string;
-    icon: React.ReactNode;
-}) {
-    return (
-        <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-            <div className="flex items-center justify-between">
-                <p className="text-sm text-slate-500">{label}</p>
-                {icon}
-            </div>
-            <p className="mt-3 text-3xl font-bold">{value}</p>
-            <p className="mt-2 text-xs text-slate-500">{sub}</p>
-        </section>
-    );
-}
-
-function Rate({
-                  name,
-                  value,
-                  count,
-                  color,
-              }: {
-    name: string;
-    value: string;
-    count: string;
-    color: string;
-}) {
     return (
         <div>
-            <div className="flex justify-between text-sm">
-                <b>{name}</b>
-                <b>{value}</b>
+            <PageHeader
+                eyebrow="SYSTEM & AI MODERATION"
+                title="AI 모니터링 & 자동 검수"
+                description="실시간으로 업로드되는 체크인 피드, 이미지, 크루 소개글에 대한 AI 유해성 탐지 모델 및 자동 조치 이력을 추적합니다."
+                action={
+                    <button className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 shadow-sm hover:bg-slate-50 transition">
+                        <Download size={15} />
+                        AI 검수 데이터 CSV 다운로드
+                    </button>
+                }
+            />
+
+            {/* AI 모델 메트릭 */}
+            <div className="grid gap-4 sm:grid-cols-4 mb-6">
+                <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                    <div className="flex items-center justify-between text-slate-500 mb-2">
+                        <span className="text-xs font-semibold">AI 필터링 모델 상태</span>
+                        <Cpu size={16} className="text-emerald-600" />
+                    </div>
+                    <p className="text-2xl font-bold text-slate-900">정상 가동 중</p>
+                    <p className="text-[11px] text-emerald-600 mt-1">평균 응답 속도: 142ms</p>
+                </div>
+
+                <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                    <div className="flex items-center justify-between text-slate-500 mb-2">
+                        <span className="text-xs font-semibold">오늘 AI 자동 검수 건수</span>
+                        <Zap size={16} className="text-blue-600" />
+                    </div>
+                    <p className="text-2xl font-bold text-slate-900">3,820건</p>
+                    <p className="text-[11px] text-slate-400 mt-1">실시간 전수 검사 100%</p>
+                </div>
+
+                <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                    <div className="flex items-center justify-between text-slate-500 mb-2">
+                        <span className="text-xs font-semibold">자동 차단/숨김 건수</span>
+                        <ShieldCheck size={16} className="text-rose-600" />
+                    </div>
+                    <p className="text-2xl font-bold text-slate-900">12건</p>
+                    <p className="text-[11px] text-rose-600 mt-1">부적절 콘텐츠 즉시 차단</p>
+                </div>
+
+                <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+                    <div className="flex items-center justify-between text-slate-500 mb-2">
+                        <span className="text-xs font-semibold">AI 모델 정밀도 (Precision)</span>
+                        <Brain size={16} className="text-purple-600" />
+                    </div>
+                    <p className="text-2xl font-bold text-slate-900">98.2%</p>
+                    <p className="text-[11px] text-purple-600 mt-1">오탐지율 1.8% 미만 유지</p>
+                </div>
             </div>
-            <div className="mt-2 h-2 overflow-hidden rounded-full bg-slate-100">
-                <div className={`h-full rounded-full ${color}`} style={{ width: value }} />
+
+            {/* 검색 바 */}
+            <div className="mb-6 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+                <div className="flex flex-1 items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2">
+                    <Search size={16} className="text-slate-400" />
+                    <input
+                        type="text"
+                        placeholder="대상 유형, 탐지 라벨, 대상 ID 검색..."
+                        value={searchQuery}
+                        onChange={(e) => setSearchQuery(e.target.value)}
+                        className="w-full bg-transparent text-xs text-slate-800 outline-none placeholder:text-slate-400"
+                    />
+                </div>
             </div>
-            <p className="mt-2 text-xs text-slate-500">{count}</p>
+
+            {/* AI 검수 이력 테이블 */}
+            <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+                <table className="w-full text-left text-xs">
+                    <thead className="bg-slate-50 text-slate-500 font-semibold border-b border-slate-200">
+                    <tr>
+                        <th className="p-4">검수 대상 / ID</th>
+                        <th className="p-4">AI 탐지 라벨</th>
+                        <th className="p-4">신뢰도 Score</th>
+                        <th className="p-4">AI 자동 조치 내용</th>
+                        <th className="p-4">탐지 일시</th>
+                        <th className="p-4 text-right">상태</th>
+                    </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 text-slate-700">
+                    {filteredLogs.map((log) => (
+                        <tr key={log.id} className="hover:bg-slate-50/80 transition">
+                            <td className="p-4 font-bold text-slate-900">
+                                <p className="text-xs font-bold text-slate-900">{log.targetType}</p>
+                                <p className="text-[10px] text-slate-400 font-normal">{log.targetId}</p>
+                            </td>
+                            <td className="p-4 font-medium text-slate-800">
+                  <span className="inline-flex items-center gap-1 rounded-md bg-rose-50 px-2 py-0.5 text-[11px] font-bold text-rose-600 border border-rose-100">
+                    <AlertTriangle size={12} />
+                      {log.detectedLabel}
+                  </span>
+                            </td>
+                            <td className="p-4 font-extrabold text-blue-600">{log.confidence}</td>
+                            <td className="p-4 font-medium text-slate-700">{log.actionTaken}</td>
+                            <td className="p-4 text-slate-400 font-medium">{log.createdAt}</td>
+                            <td className="p-4 text-right">
+                  <span
+                      className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                          log.status === "정상 감지"
+                              ? "bg-emerald-50 text-emerald-600 border border-emerald-100"
+                              : "bg-amber-50 text-amber-600 border border-amber-100"
+                      }`}
+                  >
+                    {log.status}
+                  </span>
+                            </td>
+                        </tr>
+                    ))}
+                    </tbody>
+                </table>
+            </div>
         </div>
     );
 }

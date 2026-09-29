@@ -1,180 +1,221 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import { MessageCircle, RefreshCw, Search, Trash2 } from "lucide-react";
-import { AdminShell, PageHeader } from "@/components/admin-shell";
-import { ConfirmDialog } from "@/components/confirm-dialog";
+import React, { useState } from "react";
+import { PageHeader } from "@/components/admin-shell";
+import {
+    AlertTriangle,
+    CheckCircle2,
+    Eye,
+    EyeOff,
+    Filter,
+    Heart,
+    MessageSquare,
+    Search,
+    ShieldAlert,
+    Trash2,
+} from "lucide-react";
 
-// 백엔드 CheckInFeedResponse DTO 인터페이스
-interface CheckInFeedItem {
-    id: number;
-    userId: number;
-    nickname: string;
-    userProfileImage?: string;
-    goalTitle: string;
-    taskTitle: string;
-    content: string;
-    imageUrl?: string;
-    aiFeedback?: string;
-    likeCount: number;
-    commentCount: number;
-    createdAt: string;
-}
+// 체크인 피드 샘플 데이터 (5번 요구사항)
+const mockCheckins = [
+    {
+        id: "CHK-40291",
+        author: "러닝마스터",
+        authorId: "USR-001",
+        crewName: "새벽 러닝 크루",
+        content: "오늘 아침 5km 완전 완주 성공했습니다! 다들 화이팅!",
+        likeCount: 24,
+        commentCount: 5,
+        status: "공개",
+        createdAt: "2026-09-23 07:30",
+        isFlagged: false,
+        imageUrl: "https://images.unsplash.com/photo-1552674605-db6ffd4facb5?w=500&auto=format&fit=crop&q=60",
+    },
+    {
+        id: "CHK-40290",
+        author: "악플러007",
+        authorId: "USR-002",
+        crewName: "-",
+        content: "이 도메인 들어오면 무료 쿠폰 줌 (http://spam-link.com)",
+        likeCount: 0,
+        commentCount: 1,
+        status: "자동 숨김 (검수대기)",
+        createdAt: "2026-09-23 02:15",
+        isFlagged: true,
+        flagReason: "금칙어/스팸 링크 자동 필터링 탐지",
+        imageUrl: null,
+    },
+    {
+        id: "CHK-40289",
+        author: "코딩초보",
+        authorId: "USR-005",
+        crewName: "매일 1시간 코딩 스터디",
+        content: "Next.js App Router 구조 다 잡았다! 뿌듯하네요.",
+        likeCount: 12,
+        commentCount: 2,
+        status: "공개",
+        createdAt: "2026-09-22 23:10",
+        isFlagged: false,
+        imageUrl: null,
+    },
+];
 
 export default function CheckinsPage() {
-    const [feedList, setFeedList] = useState<CheckInFeedItem[]>([]);
-    const [loading, setLoading] = useState<boolean>(true);
-    const [updatedAt, setUpdatedAt] = useState("방금 전");
+    const [items, setItems] = useState(mockCheckins);
     const [searchQuery, setSearchQuery] = useState("");
-    const [hideTarget, setHideTarget] = useState<CheckInFeedItem | null>(null);
-    const [hidden, setHidden] = useState<number[]>([]);
 
-    // 백엔드 체크인 피드 API 호출
-    const fetchCheckInFeed = useCallback(() => {
-        fetch("/api/admin/checkins")
-            .then((res) => {
-                if (!res.ok) throw new Error("체크인 피드를 불러오는 데 실패했습니다.");
-                return res.json();
-            })
-            .then((resData) => {
-                const items = resData.data || resData;
-                setFeedList(Array.isArray(items) ? items : []);
-                setLoading(false);
-                setUpdatedAt(new Date().toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit" }));
-            })
-            .catch((err) => {
-                console.error("CheckIn Feed Fetch 에러:", err);
-                setLoading(false);
-            });
-    }, []);
-
-    useEffect(() => {
-        fetchCheckInFeed();
-    }, [fetchCheckInFeed]);
-
-    const handleRefresh = () => {
-        setLoading(true);
-        fetchCheckInFeed();
+    const handleToggleHide = (id: string) => {
+        setItems(
+            items.map((item) =>
+                item.id === id
+                    ? {
+                        ...item,
+                        status: item.status === "공개" ? "숨김" : "공개",
+                    }
+                    : item
+            )
+        );
     };
 
-    // 검색어 필터링 및 숨김 목록 제외
-    const filteredFeed = feedList
-        .filter((item) => !hidden.includes(item.id))
-        .filter((item) => {
-            const q = searchQuery.toLowerCase();
-            return (
-                (item.nickname && item.nickname.toLowerCase().includes(q)) ||
-                (item.content && item.content.toLowerCase().includes(q)) ||
-                (item.goalTitle && item.goalTitle.toLowerCase().includes(q))
-            );
-        });
+    const handleDelete = (id: string) => {
+        if (confirm("해당 체크인 피드를 완전 삭제하시겠습니까?")) {
+            setItems(items.filter((item) => item.id !== id));
+        }
+    };
+
+    const filteredItems = items.filter(
+        (item) =>
+            item.author.includes(searchQuery) ||
+            item.content.includes(searchQuery) ||
+            item.crewName.includes(searchQuery) ||
+            item.id.includes(searchQuery)
+    );
 
     return (
-        <AdminShell>
-            <section className="p-5 sm:p-8">
-                <PageHeader
-                    eyebrow="오늘 등록된 인증 · 실시간 데이터"
-                    title="체크인 피드 모더레이션"
-                    description="사용자가 등록한 체크인 피드를 모니터링하고 관리할 수 있습니다."
-                    action={
-                        <button
-                            onClick={handleRefresh}
-                            className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-sm font-medium shadow-sm hover:bg-slate-50"
-                        >
-                            <RefreshCw size={15} className={loading ? "animate-spin" : ""} /> 새로고침{" "}
-                            <span className="text-slate-400">{updatedAt}</span>
-                        </button>
-                    }
-                />
+        <div>
+            <PageHeader
+                eyebrow="CONTENT MODERATION"
+                title="체크인 피드 모더레이션"
+                description="서비스 전체 체크인 피드를 실시간 모니터링하고, 부적절한 키워드/이미지 검수 및 콘텐츠 숨김/삭제를 처리합니다."
+            />
 
-                {/* 검색창 */}
-                <label className="mb-5 flex max-w-md items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2">
-                    <Search size={17} className="text-slate-400" />
+            {/* 검색 바 */}
+            <div className="mb-6 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+                <div className="flex flex-1 items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2">
+                    <Search size={16} className="text-slate-400" />
                     <input
-                        placeholder="닉네임, 목표 또는 메모 검색"
+                        type="text"
+                        placeholder="작성자, 크루명, 피드 내용, 피드 ID 검색..."
                         value={searchQuery}
                         onChange={(e) => setSearchQuery(e.target.value)}
-                        className="w-full text-sm outline-none"
+                        className="w-full bg-transparent text-xs text-slate-800 outline-none placeholder:text-slate-400"
                     />
-                </label>
+                </div>
+            </div>
 
-                {/* 피드 목록 영역 */}
-                {loading ? (
-                    <div className="p-12 text-center text-sm text-slate-500">
-                        체크인 피드 데이터를 불러오는 중입니다...
-                    </div>
-                ) : filteredFeed.length === 0 ? (
-                    <div className="rounded-2xl border border-slate-200 bg-white p-12 text-center text-slate-500 shadow-sm">
-                        {searchQuery ? "검색 결과와 일치하는 체크인이 없습니다." : "등록된 체크인 피드가 없습니다."}
-                    </div>
-                ) : (
-                    <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-                        {filteredFeed.map((item) => (
-                            <article key={item.id} className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-                                {/* 인증샷 이미지 영역 */}
-                                {item.imageUrl ? (
-                                    <div className="aspect-[16/9] w-full overflow-hidden bg-slate-100">
-                                        <img
-                                            src={item.imageUrl}
-                                            alt="체크인 인증샷"
-                                            className="h-full w-full object-cover"
-                                        />
-                                    </div>
-                                ) : (
-                                    <div className="grid aspect-[16/9] place-items-center bg-gradient-to-br from-blue-100 via-slate-100 to-violet-100 text-sm text-slate-500">
-                                        인증 이미지 없음
-                                    </div>
-                                )}
-
-                                <div className="p-4">
-                                    <div className="flex items-start justify-between">
-                                        <div>
-                                            <b>{item.nickname || `유저 #${item.userId}`}</b>
-                                            <p className="mt-1 text-xs text-slate-500">
-                                                {item.goalTitle || "목표"} ·{" "}
-                                                {item.createdAt ? new Date(item.createdAt).toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit" }) : "시간 미정"}
-                                            </p>
-                                        </div>
-                                        <button
-                                            onClick={() => setHideTarget(item)}
-                                            className="rounded-lg p-2 text-rose-600 hover:bg-rose-50"
-                                            aria-label={`${item.nickname || "유저"} 체크인 숨김`}
-                                        >
-                                            <Trash2 size={17} />
-                                        </button>
-                                    </div>
-
-                                    <p className="mt-4 min-h-10 text-sm leading-6 text-slate-700">
-                                        {item.content || "작성된 메모가 없습니다."}
-                                    </p>
-
-                                    <div className="mt-4 flex gap-4 text-xs text-slate-500">
-                                        <span>반응 {item.likeCount || 0}</span>
-                                        <span className="inline-flex items-center gap-1">
-                      <MessageCircle size={13} />
-                      댓글 {item.commentCount || 0}
+            {/* 피드 피드 카드 그리드 */}
+            <div className="space-y-4">
+                {filteredItems.map((item) => (
+                    <div
+                        key={item.id}
+                        className={`rounded-2xl border bg-white p-5 shadow-sm transition ${
+                            item.isFlagged
+                                ? "border-rose-200 bg-rose-50/20"
+                                : "border-slate-200"
+                        }`}
+                    >
+                        <div className="flex flex-wrap items-start justify-between gap-4">
+                            <div className="flex items-start gap-3.5">
+                                <div className="grid size-10 place-items-center rounded-xl bg-slate-800 text-xs font-bold text-white">
+                                    {item.author[0]}
+                                </div>
+                                <div>
+                                    <div className="flex items-center gap-2">
+                    <span className="font-bold text-slate-900 text-sm">
+                      {item.author}
+                    </span>
+                                        <span className="text-xs text-slate-400">({item.authorId})</span>
+                                        <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-600">
+                      소속: {item.crewName}
                     </span>
                                     </div>
+                                    <p className="text-[11px] text-slate-400 mt-0.5">
+                                        {item.id} • {item.createdAt}
+                                    </p>
                                 </div>
-                            </article>
-                        ))}
-                    </div>
-                )}
+                            </div>
 
-                {/* 숨김 처리 확인 모달 */}
-                {hideTarget && (
-                    <ConfirmDialog
-                        title="체크인을 숨길까요?"
-                        description={`${hideTarget.nickname || "해당 유저"} 님의 체크인은 피드에서 숨김 처리됩니다.`}
-                        confirmLabel="숨김 처리"
-                        onClose={() => setHideTarget(null)}
-                        onConfirm={() => {
-                            setHidden([...hidden, hideTarget.id]);
-                            setHideTarget(null);
-                        }}
-                    />
-                )}
-            </section>
-        </AdminShell>
+                            <div className="flex items-center gap-2">
+                <span
+                    className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                        item.status === "공개"
+                            ? "bg-emerald-50 text-emerald-600 border border-emerald-100"
+                            : "bg-rose-50 text-rose-600 border border-rose-100"
+                    }`}
+                >
+                  {item.status}
+                </span>
+                                <button
+                                    onClick={() => handleToggleHide(item.id)}
+                                    className="flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50 transition"
+                                >
+                                    {item.status === "공개" ? (
+                                        <>
+                                            <EyeOff size={14} className="text-amber-600" />
+                                            피드 숨김
+                                        </>
+                                    ) : (
+                                        <>
+                                            <Eye size={14} className="text-emerald-600" />
+                                            공개 복구
+                                        </>
+                                    )}
+                                </button>
+                                <button
+                                    onClick={() => handleDelete(item.id)}
+                                    className="flex items-center gap-1 rounded-xl bg-rose-600 px-3 py-1.5 text-xs font-bold text-white shadow-sm hover:bg-rose-700 transition"
+                                >
+                                    <Trash2 size={14} />
+                                    삭제
+                                </button>
+                            </div>
+                        </div>
+
+                        {/* 검수 경고 메시지 바 */}
+                        {item.isFlagged && (
+                            <div className="mt-3 flex items-center gap-2 rounded-xl bg-rose-50 p-2.5 text-xs font-bold text-rose-700 border border-rose-100">
+                                <AlertTriangle size={15} />
+                                <span>검수 탐지사유: {item.flagReason}</span>
+                            </div>
+                        )}
+
+                        {/* 피드 내용 */}
+                        <p className="mt-3 text-xs text-slate-800 leading-relaxed font-medium">
+                            {item.content}
+                        </p>
+
+                        {/* 첨부 이미지 미표시/미리보기 */}
+                        {item.imageUrl && (
+                            <div className="mt-3">
+                                <img
+                                    src={item.imageUrl}
+                                    alt="체크인 인증샷"
+                                    className="h-32 w-48 rounded-xl object-cover border border-slate-200"
+                                />
+                            </div>
+                        )}
+
+                        {/* 인터랙션 수치 */}
+                        <div className="mt-4 flex items-center gap-4 text-xs font-bold text-slate-400 pt-3 border-t border-slate-100">
+              <span className="flex items-center gap-1">
+                <Heart size={14} className="text-rose-500" /> {item.likeCount}
+              </span>
+                            <span className="flex items-center gap-1">
+                <MessageSquare size={14} className="text-blue-500" /> {item.commentCount}
+              </span>
+                        </div>
+                    </div>
+                ))}
+            </div>
+        </div>
     );
 }

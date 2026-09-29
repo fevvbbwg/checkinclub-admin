@@ -1,99 +1,331 @@
 "use client";
 
+import React, { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Activity, Bot, LayoutDashboard, ShieldCheck, Users } from "lucide-react";
+import {
+  Activity,
+  AlertTriangle,
+  Bell,
+  Bot,
+  ChevronDown,
+  ChevronRight,
+  FileSpreadsheet,
+  Flag,
+  FolderKanban,
+  LayoutDashboard,
+  LogOut,
+  Megaphone,
+  Menu,
+  Settings,
+  ShieldCheck,
+  Trophy,
+  Users,
+  type LucideIcon,
+} from "lucide-react";
 import type { ReactNode } from "react";
 
-const navigation = [
-  { href: "/", label: "메인 대시보드", icon: LayoutDashboard },
-  { href: "/users", label: "유저 & 목표 관리", icon: Users },
-  { href: "/checkins", label: "체크인 피드", icon: ShieldCheck },
-  { href: "/ai", label: "AI 상태 확인", icon: Bot },
-  { href: "/system", label: "시스템 & 스케줄러", icon: Activity },
+// icon 타입을 any 대신 LucideIcon으로 수정
+interface MenuItem {
+  label: string;
+  icon: LucideIcon;
+  href?: string;
+  badge?: string;
+  subItems?: { label: string; href: string }[];
+}
+
+const menuList: MenuItem[] = [
+  {
+    label: "1. 대시보드",
+    icon: LayoutDashboard,
+    href: "/",
+  },
+  {
+    label: "2. 권한 & 인증",
+    icon: Users,
+    subItems: [
+      { label: "관리자 계정 & 역할", href: "/admin/accounts" },
+      { label: "로그인 이력 & 세션", href: "/admin/sessions" },
+      { label: "조치 감사 로그", href: "/admin/audit-logs" },
+    ],
+  },
+  {
+    label: "3. 회원 관리",
+    icon: Users,
+    subItems: [
+      { label: "전체 회원 조회", href: "/users" },
+      { label: "제재 & 정지 회원", href: "/users/suspended" },
+      { label: "데이터 내보내기/삭제", href: "/users/requests" },
+    ],
+  },
+  {
+    label: "4. 신고 & 검수",
+    icon: Flag,
+    badge: "3",
+    subItems: [
+      { label: "신고 관리 목록", href: "/reports" },
+      { label: "SLA & 담당자 배정", href: "/reports/sla" },
+    ],
+  },
+  {
+    label: "5. 피드 & 체크인",
+    icon: ShieldCheck,
+    subItems: [
+      { label: "체크인 피드 모더레이션", href: "/checkins" },
+      { label: "인기 & 추천 콘텐츠", href: "/checkins/featured" },
+    ],
+  },
+  {
+    label: "6. 크루 관리",
+    icon: FolderKanban,
+    subItems: [
+      { label: "크루 목록 & 조회", href: "/crews" },
+      { label: "비정상/유휴 크루", href: "/crews/inactive" },
+    ],
+  },
+  {
+    label: "7. 목표 & 레이스",
+    icon: Trophy,
+    subItems: [
+      { label: "목표 달성 현황", href: "/goals" },
+      { label: "비정상 체크인 탐지", href: "/goals/abnormal" },
+      { label: "포인트/경험치 보정", href: "/goals/points" },
+    ],
+  },
+  {
+    label: "8. 공지 & 푸시",
+    icon: Megaphone,
+    subItems: [
+      { label: "공지사항 작성/관리", href: "/notices" },
+      { label: "푸시 알림 발송", href: "/push" },
+    ],
+  },
+  {
+    label: "9. 통계 & 리포트",
+    icon: FileSpreadsheet,
+    subItems: [
+      { label: "회원 & 활성 지표", href: "/stats/users" },
+      { label: "체크인 & 완주율", href: "/stats/checkins" },
+      { label: "신고 & 푸시 통계", href: "/stats/reports" },
+    ],
+  },
+  {
+    label: "10. 시스템 & 정책",
+    icon: Settings,
+    subItems: [
+      { label: "운영 정책 & 금칙어", href: "/policy" },
+      { label: "AI 모니터링", href: "/ai" },
+      { label: "시스템 & 스케줄러", href: "/system" },
+    ],
+  },
 ];
 
 export function AdminShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
+  const [collapsed, setCollapsed] = useState(false);
+  const [openSubmenu, setOpenSubmenu] = useState<string | null>("2. 권한 & 인증");
+
+  const toggleSubmenu = (label: string) => {
+    if (collapsed) setCollapsed(false);
+    setOpenSubmenu(openSubmenu === label ? null : label);
+  };
 
   return (
-      <main className="min-h-screen bg-slate-50 text-slate-900">
-        <div className="mx-auto flex min-h-screen max-w-[1600px]">
-          {/* 데스크톱 사이드바 */}
-          <aside className="hidden w-64 shrink-0 border-r border-slate-200 bg-white px-4 py-6 lg:block">
-            <div className="mb-10 flex items-center gap-3 px-2">
-              <div className="grid size-9 place-items-center rounded-xl bg-blue-600 text-sm font-black text-white">C</div>
-              <div>
-                <p className="font-bold tracking-tight">CheckInClub</p>
-                <p className="text-xs text-slate-500">Admin Console</p>
-              </div>
+      <main className="min-h-screen bg-white font-sans text-slate-900 antialiased">
+        <div className="flex min-h-screen">
+          {/* LuckyStrike 다크 사이드바 */}
+          <aside
+              className={`hidden flex-col bg-[#0F172A] text-slate-300 transition-all duration-300 ease-in-out lg:flex ${
+                  collapsed ? "w-20" : "w-64"
+              }`}
+          >
+            {/* 로고 & 토글 영역 */}
+            <div className="flex h-16 items-center justify-between border-b border-slate-800 px-5">
+              {!collapsed ? (
+                  <div className="flex items-center gap-3">
+                    <button
+                        onClick={() => setCollapsed(!collapsed)}
+                        className="text-slate-400 hover:text-white transition"
+                        title="사이드바 축소"
+                    >
+                      <Menu size={20} />
+                    </button>
+                    <span className="text-lg font-extrabold tracking-tight text-white">
+                  CheckInClub
+                </span>
+                  </div>
+              ) : (
+                  <button
+                      onClick={() => setCollapsed(!collapsed)}
+                      className="mx-auto text-slate-400 hover:text-white transition"
+                      title="사이드바 펼치기"
+                  >
+                    <Menu size={20} />
+                  </button>
+              )}
             </div>
 
-            <nav className="space-y-1" aria-label="관리자 메뉴">
-              {navigation.map(({ href, label, icon: Icon }) => {
-                const active = href === "/" ? pathname === "/" : pathname.startsWith(href);
+            {/* 메뉴 탐색 영역 */}
+            <nav className="flex-1 space-y-1.5 overflow-y-auto p-3" aria-label="관리자 내비게이션">
+              {menuList.map((item) => {
+                const Icon = item.icon;
+                const hasSub = !!item.subItems;
+                const isSubOpen = openSubmenu === item.label;
+                const isActiveSingle =
+                    item.href === "/"
+                        ? pathname === "/"
+                        : item.href && pathname.startsWith(item.href);
+
+                if (hasSub) {
+                  // 서브메뉴 중 하나라도 현재 경로와 일치하는지 판별
+                  const isChildActive = item.subItems?.some((sub) =>
+                      pathname.startsWith(sub.href)
+                  );
+
+                  return (
+                      <div key={item.label} className="space-y-1">
+                        <button
+                            onClick={() => toggleSubmenu(item.label)}
+                            className={`w-full flex items-center justify-between rounded-xl px-3.5 py-3 text-sm font-medium transition-all ${
+                                isChildActive
+                                    ? "bg-rose-600 text-white font-bold shadow-lg shadow-rose-600/25"
+                                    : isSubOpen
+                                        ? "bg-slate-800/60 text-white font-medium"
+                                        : "text-slate-300 hover:bg-slate-800/60 hover:text-white"
+                            } ${collapsed ? "justify-center px-0" : ""}`}
+                        >
+                          <div className="flex items-center gap-3 min-w-0">
+                            <Icon size={19} className="shrink-0" />
+                            {!collapsed && <span className="truncate">{item.label}</span>}
+                          </div>
+                          {!collapsed && (
+                              <div className="flex items-center gap-1.5">
+                                {item.badge && (
+                                    <span className="flex size-5 items-center justify-center rounded-full bg-rose-500 text-[10px] font-bold text-white">
+                              {item.badge}
+                            </span>
+                                )}
+                                {isSubOpen ? (
+                                    <ChevronDown size={16} />
+                                ) : (
+                                    <ChevronRight size={16} />
+                                )}
+                              </div>
+                          )}
+                        </button>
+
+                        {/* 하위 서브메뉴 */}
+                        {!collapsed && isSubOpen && (
+                            <div className="ml-9 space-y-1 pt-1 pb-2">
+                              {item.subItems?.map((sub) => {
+                                const isSubActive = pathname === sub.href;
+                                return (
+                                    <Link
+                                        key={sub.href}
+                                        href={sub.href}
+                                        className={`block rounded-lg px-3 py-2 text-xs font-medium transition-colors ${
+                                            isSubActive
+                                                ? "text-rose-400 font-bold"
+                                                : "text-slate-400 hover:text-slate-200"
+                                        }`}
+                                    >
+                                      {sub.label}
+                                    </Link>
+                                );
+                              })}
+                            </div>
+                        )}
+                      </div>
+                  );
+                }
+
                 return (
                     <Link
-                        key={href}
-                        href={href}
-                        className={`flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-medium transition-colors ${
-                            active ? "bg-blue-50 text-blue-700" : "text-slate-600 hover:bg-slate-50"
-                        }`}
+                        key={item.label}
+                        href={item.href || "#"}
+                        className={`flex items-center gap-3 rounded-xl px-3.5 py-3 text-sm font-medium transition-all ${
+                            isActiveSingle
+                                ? "bg-rose-600 text-white font-bold shadow-lg shadow-rose-600/25"
+                                : "text-slate-300 hover:bg-slate-800/60 hover:text-white"
+                        } ${collapsed ? "justify-center px-0" : ""}`}
                     >
-                      <Icon size={18} />
-                      {label}
+                      <Icon size={19} className="shrink-0" />
+                      {!collapsed && <span className="truncate">{item.label}</span>}
                     </Link>
                 );
               })}
             </nav>
 
-            {/* 노란색 '연동 준비 중' 배너 제거 및 하단 안내문만 깔끔하게 유지 */}
-            <p className="mt-14 px-1 text-xs leading-5 text-slate-400">
-              관리자 조치는 감사 로그에 자동 기록됩니다.
-            </p>
+            {/* 하단 로그아웃 */}
+            <div className="border-t border-slate-800 p-3">
+              <button
+                  className={`w-full flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium text-slate-400 hover:bg-slate-800 hover:text-rose-400 transition ${
+                      collapsed ? "justify-center px-0" : ""
+                  }`}
+              >
+                <LogOut size={18} />
+                {!collapsed && <span>로그아웃</span>}
+              </button>
+            </div>
           </aside>
 
           {/* 메인 콘텐츠 영역 */}
-          <div className="flex min-w-0 flex-1 flex-col">
-            {/* 모바일 상단 헤더 (모바일 '샘플 화면' 태그 제거) */}
-            <header className="flex items-center justify-between border-b border-slate-200 bg-white px-5 py-3 lg:hidden">
-              <div className="flex items-center gap-2 font-bold">
-                <span className="grid size-7 place-items-center rounded-lg bg-blue-600 text-xs text-white">C</span>
-                CheckInClub
+          <div className="flex min-w-0 flex-1 flex-col bg-white">
+            <header className="sticky top-0 z-40 flex h-16 items-center justify-between border-b border-slate-100 bg-white/90 px-6 backdrop-blur-md">
+              <div className="text-xs font-bold text-slate-700">
+                CheckInClub Admin Console
+              </div>
+
+              <div className="flex items-center gap-3">
+                <button
+                    className="relative rounded-xl border border-slate-200 p-2 text-slate-600 hover:bg-slate-50 transition"
+                    title="실시간 알림"
+                >
+                  <Bell size={18} />
+                  <span className="absolute -top-1 -right-1 size-2.5 rounded-full bg-rose-600 ring-2 ring-white" />
+                </button>
+
+                <button className="flex items-center gap-2 rounded-xl bg-rose-600 px-3.5 py-2 text-xs font-bold text-white shadow-md shadow-rose-600/20 hover:bg-rose-700 transition">
+                  <AlertTriangle size={15} />
+                  신고 대기 <b className="text-white">3건</b>
+                </button>
               </div>
             </header>
 
-            {/* 모바일 네비게이션 바 */}
-            <nav className="flex overflow-x-auto border-b border-slate-200 bg-white px-3 lg:hidden" aria-label="모바일 관리자 메뉴">
-              {navigation.map(({ href, label }) => (
-                  <Link
-                      key={href}
-                      href={href}
-                      className={`shrink-0 border-b-2 px-3 py-3 text-xs font-medium ${
-                          pathname === href ? "border-blue-600 text-blue-700" : "border-transparent text-slate-500"
-                      }`}
-                  >
-                    {label}
-                  </Link>
-              ))}
-            </nav>
-
-            {children}
+            <div className="flex-1 p-6">{children}</div>
           </div>
         </div>
       </main>
   );
 }
 
-export function PageHeader({ eyebrow, title, description, action }: { eyebrow: string; title: string; description: string; action?: ReactNode }) {
+export function PageHeader({
+                             eyebrow,
+                             title,
+                             description,
+                             action,
+                           }: {
+  eyebrow?: string;
+  title: string;
+  description?: string;
+  action?: ReactNode;
+}) {
   return (
       <header className="mb-7 flex flex-wrap items-start justify-between gap-4">
         <div>
-          <p className="mb-1 text-sm font-medium text-blue-600">{eyebrow}</p>
-          <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">{title}</h1>
-          <p className="mt-2 text-sm text-slate-500">{description}</p>
+          {eyebrow && (
+              <p className="mb-1 text-xs font-bold tracking-wide text-rose-600">
+                {eyebrow}
+              </p>
+          )}
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
+            {title}
+          </h1>
+          {description && (
+              <p className="mt-1.5 text-sm text-slate-500">{description}</p>
+          )}
         </div>
-        {action}
+        {action && <div className="flex items-center gap-2.5">{action}</div>}
       </header>
   );
 }
