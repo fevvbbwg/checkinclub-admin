@@ -1,15 +1,12 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import {
-  Activity,
-  AlertTriangle,
-  Bell,
-  Bot,
   ChevronDown,
   ChevronRight,
+  CarFront,
   FileSpreadsheet,
   Flag,
   FolderKanban,
@@ -38,7 +35,7 @@ const menuList: MenuItem[] = [
   {
     label: "1. 대시보드",
     icon: LayoutDashboard,
-    href: "/",
+    href: "/dashboard",
   },
   {
     label: "2. 권한 & 인증",
@@ -61,7 +58,6 @@ const menuList: MenuItem[] = [
   {
     label: "4. 신고 & 검수",
     icon: Flag,
-    badge: "3",
     subItems: [
       { label: "신고 관리 목록", href: "/reports" },
       { label: "SLA & 담당자 배정", href: "/reports/sla" },
@@ -72,7 +68,6 @@ const menuList: MenuItem[] = [
     icon: ShieldCheck,
     subItems: [
       { label: "체크인 피드 모더레이션", href: "/checkins" },
-      { label: "인기 & 추천 콘텐츠", href: "/checkins/featured" },
     ],
   },
   {
@@ -88,15 +83,13 @@ const menuList: MenuItem[] = [
     icon: Trophy,
     subItems: [
       { label: "목표 달성 현황", href: "/goals" },
-      { label: "비정상 체크인 탐지", href: "/goals/abnormal" },
       { label: "포인트/경험치 보정", href: "/goals/points" },
     ],
   },
   {
-    label: "8. 공지 & 푸시",
+    label: "8. 알림 운영",
     icon: Megaphone,
     subItems: [
-      { label: "공지사항 작성/관리", href: "/notices" },
       { label: "푸시 알림 발송", href: "/push" },
     ],
   },
@@ -110,20 +103,38 @@ const menuList: MenuItem[] = [
     ],
   },
   {
-    label: "10. 시스템 & 정책",
+    label: "10. AI & 시스템",
     icon: Settings,
     subItems: [
-      { label: "운영 정책 & 금칙어", href: "/policy" },
       { label: "AI 모니터링", href: "/ai" },
-      { label: "시스템 & 스케줄러", href: "/system" },
+      { label: "시스템 상태", href: "/system" },
     ],
   },
 ];
 
 export function AdminShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
+  const router = useRouter();
   const [collapsed, setCollapsed] = useState(false);
   const [openSubmenu, setOpenSubmenu] = useState<string | null>("2. 권한 & 인증");
+  const [authReady, setAuthReady] = useState(false);
+
+  useEffect(() => {
+    if (pathname === "/login") {
+      setAuthReady(true);
+      return;
+    }
+
+    if (!localStorage.getItem("accessToken")) {
+      router.replace("/login");
+      return;
+    }
+
+    setAuthReady(true);
+  }, [pathname, router]);
+
+  if (pathname === "/login") return <>{children}</>;
+  if (!authReady) return <main className="min-h-screen bg-white" />;
 
   const toggleSubmenu = (label: string) => {
     if (collapsed) setCollapsed(false);
@@ -150,9 +161,13 @@ export function AdminShell({ children }: { children: ReactNode }) {
                     >
                       <Menu size={20} />
                     </button>
-                    <span className="text-lg font-extrabold tracking-tight text-white">
-                  CheckInClub
-                </span>
+                    <span className="flex h-9 w-9 items-center justify-center rounded-xl border border-rose-400/30 bg-rose-500/15 text-rose-300 shadow-inner">
+                      <CarFront size={21} strokeWidth={2.1} aria-hidden="true" />
+                    </span>
+                    <span className="flex flex-col text-[13px] font-black leading-[1.05] tracking-[0.08em] text-white">
+                      <span>CHECK-IN</span>
+                      <span className="mt-0.5 text-rose-300">CLUB</span>
+                    </span>
                   </div>
               ) : (
                   <button
@@ -259,6 +274,10 @@ export function AdminShell({ children }: { children: ReactNode }) {
             {/* 하단 로그아웃 */}
             <div className="border-t border-slate-800 p-3">
               <button
+                  onClick={() => {
+                    localStorage.removeItem("accessToken");
+                    router.replace("/login");
+                  }}
                   className={`w-full flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium text-slate-400 hover:bg-slate-800 hover:text-rose-400 transition ${
                       collapsed ? "justify-center px-0" : ""
                   }`}
@@ -272,24 +291,13 @@ export function AdminShell({ children }: { children: ReactNode }) {
           {/* 메인 콘텐츠 영역 */}
           <div className="flex min-w-0 flex-1 flex-col bg-white">
             <header className="sticky top-0 z-40 flex h-16 items-center justify-between border-b border-slate-100 bg-white/90 px-6 backdrop-blur-md">
-              <div className="text-xs font-bold text-slate-700">
-                CheckInClub Admin Console
+              <div className="flex items-center gap-2 text-xs font-bold text-slate-700">
+                <span className="flex h-8 w-8 items-center justify-center rounded-full border border-rose-200 bg-rose-50 text-rose-600">
+                  <CarFront size={18} strokeWidth={2.1} aria-hidden="true" />
+                </span>
+                <span>CheckInClub Admin</span>
               </div>
 
-              <div className="flex items-center gap-3">
-                <button
-                    className="relative rounded-xl border border-slate-200 p-2 text-slate-600 hover:bg-slate-50 transition"
-                    title="실시간 알림"
-                >
-                  <Bell size={18} />
-                  <span className="absolute -top-1 -right-1 size-2.5 rounded-full bg-rose-600 ring-2 ring-white" />
-                </button>
-
-                <button className="flex items-center gap-2 rounded-xl bg-rose-600 px-3.5 py-2 text-xs font-bold text-white shadow-md shadow-rose-600/20 hover:bg-rose-700 transition">
-                  <AlertTriangle size={15} />
-                  신고 대기 <b className="text-white">3건</b>
-                </button>
-              </div>
             </header>
 
             <div className="flex-1 p-6">{children}</div>

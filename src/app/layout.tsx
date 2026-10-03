@@ -3,8 +3,8 @@ import "./globals.css";
 import { AdminShell } from "@/components/admin-shell";
 
 export const metadata: Metadata = {
-    title: "CheckInClub Admin Console",
-    description: "CheckInClub 관리자 콘솔",
+    title: "CheckInClub Admin",
+    description: "CheckInClub 관리자 페이지",
 };
 
 export default function RootLayout({

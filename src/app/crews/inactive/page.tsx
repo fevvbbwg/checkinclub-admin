@@ -1,159 +1,46 @@
 "use client";
 
-import React, { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { PageHeader } from "@/components/admin-shell";
-import {
-    AlertCircle,
-    AlertTriangle,
-    Ban,
-    Clock,
-    Crown,
-    Download,
-    Filter,
-    Search,
-    ShieldAlert,
-    Trash2,
-    UserMinus,
-} from "lucide-react";
-
-// 비정상/유휴 크루 샘플 데이터
-const mockInactiveCrews = [
-    {
-        id: "CRW-102",
-        name: "어뷰징 포인트 크루",
-        leader: "매크로장인 (USR-003)",
-        memberCount: 8,
-        type: "비정상 어뷰징 탐지",
-        reason: "동일 IP에서 다수 매크로 계정의 즉시 체크인 반복",
-        lastActiveAt: "2026-09-23 12:00",
-        checkinRate: "12%",
-        riskLevel: "위험",
-    },
-    {
-        id: "CRW-104",
-        name: "유휴 정적 크루",
-        leader: "잠자는사자 (USR-099)",
-        memberCount: 3,
-        type: "유휴 정적 크루",
-        reason: "최근 60일간 크루 내 체크인 활동 및 피드 작성 0건",
-        lastActiveAt: "2026-07-01 09:12",
-        checkinRate: "0%",
-        riskLevel: "경고",
-    },
-];
+import { deleteAdminCrew, getAdminCrews, type AdminCrew } from "@/services/adminApi";
+import { Search, Trash2 } from "lucide-react";
 
 export default function InactiveCrewsPage() {
-    const [crews, setCrews] = useState(mockInactiveCrews);
-    const [searchQuery, setSearchQuery] = useState("");
+  const [crews, setCrews] = useState<AdminCrew[]>([]);
+  const [search, setSearch] = useState("");
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [removing, setRemoving] = useState<number | null>(null);
 
-    const handleDisband = (id: string) => {
-        if (confirm("해당 비정상/유휴 크루를 강제 해산 및 정원 정리하시겠습니까?")) {
-            setCrews(crews.filter((c) => c.id !== id));
-            alert("크루가 강제 해산 처리되었습니다.");
-        }
-    };
+  useEffect(() => {
+    const controller = new AbortController();
+    getAdminCrews("", 0, 100, controller.signal).then((page) => setCrews(page.content)).catch((cause) => {
+      if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : "크루 목록을 불러오지 못했습니다.");
+    }).finally(() => { if (!controller.signal.aborted) setLoading(false); });
+    return () => controller.abort();
+  }, []);
 
-    const filteredCrews = crews.filter(
-        (c) =>
-            c.name.includes(searchQuery) ||
-            c.leader.includes(searchQuery) ||
-            c.reason.includes(searchQuery)
-    );
+  const inactive = useMemo(() => {
+    const query = search.trim().toLowerCase();
+    return crews.filter((crew) => ["COMPLETED", "CANCELED"].includes(crew.status) || crew.currentMembersCount === 0)
+      .filter((crew) => !query || [crew.name, crew.description ?? "", crew.status].some((value) => value.toLowerCase().includes(query)));
+  }, [crews, search]);
 
-    return (
-        <div>
-            <PageHeader
-                eyebrow="CREW MANAGEMENT & ANOMALY"
-                title="비정상 / 유휴 크루 관리"
-                description="체크인 활동이 장기간 중단된 유휴 크루와 부정 포인트 수급이 의심되는 비정상 크루를 제재 및 해산 조치합니다."
-                action={
-                    <button className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 shadow-sm hover:bg-slate-50 transition">
-                        <Download size={15} />
-                        리스크 크루 데이터 CSV 다운로드
-                    </button>
-                }
-            />
+  async function remove(crew: AdminCrew) {
+    if (!window.confirm(`“${crew.name}” 크루를 삭제할까요? 데이터가 영구 삭제됩니다.`)) return;
+    setRemoving(crew.crewId); setError("");
+    try { await deleteAdminCrew(crew.crewId); setCrews((current) => current.filter((item) => item.crewId !== crew.crewId)); }
+    catch (cause) { setError(cause instanceof Error ? cause.message : "크루를 삭제하지 못했습니다."); }
+    finally { setRemoving(null); }
+  }
 
-            {/* 검색 바 */}
-            <div className="mb-6 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-                <div className="flex flex-1 items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2">
-                    <Search size={16} className="text-slate-400" />
-                    <input
-                        type="text"
-                        placeholder="크루명, 리더, 위험 탐지 사유 검색..."
-                        value={searchQuery}
-                        onChange={(e) => setSearchQuery(e.target.value)}
-                        className="w-full bg-transparent text-xs text-slate-800 outline-none placeholder:text-slate-400"
-                    />
-                </div>
-            </div>
-
-            {/* 리스크 크루 목록 테이블 */}
-            <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-                <table className="w-full text-left text-xs">
-                    <thead className="bg-slate-50 text-slate-500 font-semibold border-b border-slate-200">
-                    <tr>
-                        <th className="p-4">크루명 / ID</th>
-                        <th className="p-4">유형 / 리스크 레벨</th>
-                        <th className="p-4">탐지 및 리스크 사유</th>
-                        <th className="p-4">최근 활동일 / 달성률</th>
-                        <th className="p-4">크루 리더</th>
-                        <th className="p-4 text-right">강제 조치</th>
-                    </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100 text-slate-700">
-                    {filteredCrews.map((crew) => (
-                        <tr key={crew.id} className="hover:bg-slate-50/80 transition">
-                            <td className="p-4 font-bold text-slate-900">
-                                <div className="flex items-center gap-2">
-                    <span className="rounded-md bg-slate-900 px-2 py-0.5 text-[10px] font-bold text-white">
-                      {crew.id}
-                    </span>
-                                    <span className="text-xs font-bold text-slate-900">
-                      {crew.name}
-                    </span>
-                                </div>
-                            </td>
-                            <td className="p-4">
-                  <span
-                      className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
-                          crew.riskLevel === "위험"
-                              ? "bg-rose-50 text-rose-600 border border-rose-100"
-                              : "bg-amber-50 text-amber-600 border border-amber-100"
-                      }`}
-                  >
-                    <AlertTriangle size={12} />
-                      {crew.type} ({crew.riskLevel})
-                  </span>
-                            </td>
-                            <td className="p-4 font-medium text-slate-800 max-w-xs truncate">
-                                {crew.reason}
-                            </td>
-                            <td className="p-4">
-                                <p className="font-bold text-slate-800">
-                                    평균 달성률 {crew.checkinRate}
-                                </p>
-                                <p className="text-[10px] text-slate-400">
-                                    최근활동: {crew.lastActiveAt}
-                                </p>
-                            </td>
-                            <td className="p-4 font-medium text-slate-600">
-                                {crew.leader}
-                            </td>
-                            <td className="p-4 text-right">
-                                <button
-                                    onClick={() => handleDisband(crew.id)}
-                                    className="inline-flex items-center gap-1 rounded-lg bg-rose-600 px-2.5 py-1 text-[11px] font-bold text-white shadow-sm hover:bg-rose-700 transition"
-                                >
-                                    <UserMinus size={13} />
-                                    크루 강제 해산
-                                </button>
-                            </td>
-                        </tr>
-                    ))}
-                    </tbody>
-                </table>
-            </div>
-        </div>
-    );
+  return <div>
+    <PageHeader eyebrow="CREW MANAGEMENT" title="완료·취소·유휴 크루" description="실제 크루 상태와 회원 수를 기준으로 조회합니다." />
+    {error && <p role="alert" className="mb-4 rounded-lg bg-rose-50 p-3 text-sm text-rose-700">{error}</p>}
+    <div className="mb-5 flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5"><Search size={16} className="text-slate-400" /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="크루명 또는 상태 검색" className="w-full bg-transparent text-sm outline-none" /></div>
+    <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm"><table className="w-full text-left text-xs">
+      <thead className="border-b border-slate-200 bg-slate-50 font-semibold text-slate-500"><tr><th className="p-4">크루</th><th className="p-4">회원 수</th><th className="p-4">상태</th><th className="p-4">종료일</th><th className="p-4 text-right">관리</th></tr></thead>
+      <tbody className="divide-y divide-slate-100 text-slate-700">{loading ? <tr><td colSpan={5} className="p-8 text-center text-slate-400">불러오는 중...</td></tr> : inactive.length ? inactive.map((crew) => <tr key={crew.crewId}><td className="p-4 font-semibold">{crew.name}</td><td className="p-4">{crew.currentMembersCount}명</td><td className="p-4">{crew.status}</td><td className="p-4">{crew.endDate || "—"}</td><td className="p-4 text-right"><button disabled={removing === crew.crewId} onClick={() => void remove(crew)} className="inline-flex items-center gap-1 rounded-lg border border-rose-200 px-3 py-1.5 font-semibold text-rose-600 disabled:opacity-50"><Trash2 size={13} />{removing === crew.crewId ? "삭제 중" : "삭제"}</button></td></tr>) : <tr><td colSpan={5} className="p-8 text-center text-slate-400">완료·취소·유휴 상태의 크루가 없습니다.</td></tr>}</tbody>
+    </table></div>
+  </div>;
 }
