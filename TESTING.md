@@ -22,7 +22,7 @@ cd C:\Users\user\checkinclub_admin_service
 npm run dev -- --port 3001
 ```
 
-브라우저에서 `http://localhost:3001/login`을 엽니다. 기존 `ROLE_ADMIN` 계정으로 로그인하세요. 로컬 초기 관리자 아이디는 `local_admin`이며, 비밀번호는 저장소에 포함하지 않습니다. 이미 생성된 계정에는 `ADMIN_PASSWORD` 환경변수를 나중에 설정해도 비밀번호가 바뀌지 않습니다.
+브라우저에서 `http://localhost:3001/login`을 엽니다. 기존 `ROLE_ADMIN` 계정으로 로그인하세요. 새 DB에서 관리자 계정을 만들려면 백엔드 실행 전에 `ADMIN_BOOTSTRAP_PASSWORD`를 설정합니다. 기본 아이디는 `admin`이며 `ADMIN_BOOTSTRAP_USERNAME`으로 바꿀 수 있습니다. 비밀번호는 저장소에 포함하지 않으며, 이미 생성된 계정에는 환경변수를 나중에 설정해도 비밀번호가 바뀌지 않습니다.
 
 ## 화면 점검 순서
 
