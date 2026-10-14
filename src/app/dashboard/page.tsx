@@ -38,26 +38,34 @@ export default function DashboardPage() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    const controller = new AbortController();
-    Promise.all([
-      getDashboardSummary({ signal: controller.signal }),
-      getAdminStatsSummary(controller.signal).catch(() => null),
-      getAdminCheckins("ALL", 0, 100, controller.signal).catch(() => null),
-    ])
-      .then(([dashboard, adminStats, checkinPage]) => {
-        setSummary(dashboard);
-        setStats(adminStats);
-        setCheckins(checkinPage?.content ?? []);
-      })
-      .catch((cause) => {
-        if (controller.signal.aborted) return;
-        console.error("대시보드 데이터를 불러오는데 실패했습니다:", cause);
-        setError("대시보드 데이터를 불러오지 못했습니다. 백엔드 연결과 로그인 상태를 확인하세요.");
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setLoading(false);
-      });
-    return () => controller.abort();
+    let active = true;
+    let controller: AbortController | undefined;
+    const load = () => {
+      controller?.abort();
+      controller = new AbortController();
+      const requestController = controller;
+      Promise.all([
+        getDashboardSummary({ signal: requestController.signal }),
+        getAdminStatsSummary(requestController.signal).catch(() => null),
+        getAdminCheckins("ALL", 0, 100, requestController.signal).catch(() => null),
+      ])
+        .then(([dashboard, adminStats, checkinPage]) => {
+          if (!active) return;
+          setSummary(dashboard);
+          setStats(adminStats);
+          setCheckins(checkinPage?.content ?? []);
+          setError(null);
+        })
+        .catch((cause) => {
+          if (!active || requestController.signal.aborted) return;
+          console.error("대시보드 데이터를 불러오는데 실패했습니다:", cause);
+          setError("대시보드 데이터를 불러오지 못했습니다. 백엔드 연결과 로그인 상태를 확인하세요.");
+        })
+        .finally(() => { if (active) setLoading(false); });
+    };
+    load();
+    const interval = window.setInterval(load, 10000);
+    return () => { active = false; controller?.abort(); window.clearInterval(interval); };
   }, []);
 
   const week = useMemo(() => {

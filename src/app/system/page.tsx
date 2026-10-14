@@ -24,9 +24,16 @@ export default function SystemStatusPage() {
 
   useEffect(() => {
     const controller = new AbortController();
-    void refresh(controller.signal);
+    getAdminSystemStatus(controller.signal)
+      .then(setStatus)
+      .catch((cause) => {
+        if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : "시스템 상태를 불러오지 못했습니다.");
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoading(false);
+      });
     return () => controller.abort();
-  }, [refresh]);
+  }, []);
 
   return (
     <div>

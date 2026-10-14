@@ -15,21 +15,20 @@ export default function CrewsPage() {
   const [deleting, setDeleting] = useState(false);
 
   useEffect(() => {
-    const controller = new AbortController();
-    setLoading(true);
-    setError("");
-    getAdminCrews(searchQuery, 0, 100, controller.signal)
-      .then((page) => {
-        setCrews(page.content);
-        setTotalCrews(page.totalElements);
-      })
-      .catch((cause) => {
-        if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : "크루 목록을 불러오지 못했습니다.");
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setLoading(false);
-      });
-    return () => controller.abort();
+    let active = true;
+    let controller: AbortController | undefined;
+    const load = () => {
+      controller?.abort();
+      controller = new AbortController();
+      const requestController = controller;
+      getAdminCrews(searchQuery, 0, 100, requestController.signal)
+        .then((page) => { if (active) { setCrews(page.content); setTotalCrews(page.totalElements); setError(""); } })
+        .catch((cause) => { if (active && !requestController.signal.aborted) setError(cause instanceof Error ? cause.message : "크루 목록을 불러오지 못했습니다."); })
+        .finally(() => { if (active) setLoading(false); });
+    };
+    load();
+    const interval = window.setInterval(load, 10000);
+    return () => { active = false; controller?.abort(); window.clearInterval(interval); };
   }, [searchQuery]);
 
   async function handleDelete(crew: AdminCrew) {
@@ -53,7 +52,7 @@ export default function CrewsPage() {
       <PageHeader eyebrow="CREW MANAGEMENT" title="크루 관리" description="백엔드 크루 목록을 조회하고 삭제합니다." />
       <div className="mb-4 flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5">
         <Search size={16} className="text-slate-400" />
-        <input value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)} placeholder="크루명 검색" className="w-full bg-transparent text-sm outline-none" />
+        <input value={searchQuery} onChange={(event) => { setLoading(true); setError(""); setSearchQuery(event.target.value); }} placeholder="크루명 검색" className="w-full bg-transparent text-sm outline-none" />
         <span className="shrink-0 text-xs text-slate-400">총 {totalCrews}개</span>
       </div>
       {error && <p role="alert" className="mb-4 rounded-lg bg-rose-50 p-3 text-sm text-rose-700">{error}</p>}

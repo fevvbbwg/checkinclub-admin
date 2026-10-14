@@ -38,7 +38,7 @@ export default function AdminAccountsPage() {
       <input required type="password" minLength={10} autoComplete="new-password" value={form.password} onChange={(e) => setForm({...form,password:e.target.value})} placeholder="임시 비밀번호 (10자 이상)" className="rounded-lg border px-3 py-2 text-sm" />
       <button disabled={saving} className="rounded-xl bg-slate-900 px-4 py-2.5 text-xs font-bold text-white disabled:opacity-50 sm:col-span-2">{saving ? "저장 중..." : "관리자 계정 생성"}</button>
     </form>
-    <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm"><table className="w-full text-left text-xs">
+    <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm"><table className="w-full min-w-[680px] text-left text-xs">
       <thead className="border-b border-slate-200 bg-slate-50 font-semibold text-slate-500"><tr><th className="p-4">관리자</th><th className="p-4">이메일</th><th className="p-4">상태</th><th className="p-4">등록일</th></tr></thead>
       <tbody className="divide-y divide-slate-100 text-slate-700">{loading ? <tr><td colSpan={4} className="p-8 text-center text-slate-400">불러오는 중...</td></tr> : admins.length ? admins.map((user) => <tr key={user.id}><td className="p-4"><p className="font-semibold">{user.nickname}</p><p className="text-[11px] text-slate-400">{user.username}</p></td><td className="p-4">{user.email}</td><td className="p-4">{user.status}</td><td className="p-4">{user.createdAt?.slice(0,10) ?? "—"}</td></tr>) : <tr><td colSpan={4} className="p-8 text-center text-slate-400">관리자 계정이 없습니다.</td></tr>}</tbody>
     </table></div>

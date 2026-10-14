@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
@@ -18,6 +18,7 @@ import {
   ShieldCheck,
   Trophy,
   Users,
+  X,
   type LucideIcon,
 } from "lucide-react";
 import type { ReactNode } from "react";
@@ -53,6 +54,7 @@ const menuList: MenuItem[] = [
       { label: "전체 회원 조회", href: "/users" },
       { label: "제재 & 정지 회원", href: "/users/suspended" },
       { label: "데이터 내보내기/삭제", href: "/users/requests" },
+      { label: "앱 사용자 활동", href: "/users/activity" },
     ],
   },
   {
@@ -112,26 +114,60 @@ const menuList: MenuItem[] = [
   },
 ];
 
+function subscribeToAuth(callback: () => void) {
+  window.addEventListener("storage", callback);
+  return () => window.removeEventListener("storage", callback);
+}
+
+function getAuthSnapshot() {
+  return Boolean(localStorage.getItem("accessToken"));
+}
+
+function getServerAuthSnapshot() {
+  return false;
+}
+
+function subscribeToHydration() {
+  return () => undefined;
+}
+
+function getHydratedSnapshot() {
+  return true;
+}
+
+function getServerHydratedSnapshot() {
+  return false;
+}
+
 export function AdminShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const [collapsed, setCollapsed] = useState(false);
   const [openSubmenu, setOpenSubmenu] = useState<string | null>("2. 권한 & 인증");
-  const [authReady, setAuthReady] = useState(false);
+  const [mobileMenuPath, setMobileMenuPath] = useState<string | null>(null);
+  const mobileMenuOpen = mobileMenuPath === pathname;
+  const authReady = useSyncExternalStore(subscribeToHydration, getHydratedSnapshot, getServerHydratedSnapshot);
+  const authenticated = useSyncExternalStore(subscribeToAuth, getAuthSnapshot, getServerAuthSnapshot);
 
   useEffect(() => {
-    if (pathname === "/login") {
-      setAuthReady(true);
-      return;
-    }
-
-    if (!localStorage.getItem("accessToken")) {
+    if (authReady && pathname !== "/login" && !authenticated) {
       router.replace("/login");
-      return;
     }
+  }, [authReady, authenticated, pathname, router]);
 
-    setAuthReady(true);
-  }, [pathname, router]);
+  useEffect(() => {
+    if (!mobileMenuOpen) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setMobileMenuPath(null);
+    };
+    window.addEventListener("keydown", closeOnEscape);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener("keydown", closeOnEscape);
+    };
+  }, [mobileMenuOpen]);
 
   if (pathname === "/login") return <>{children}</>;
   if (!authReady) return <main className="min-h-screen bg-white" />;
@@ -141,9 +177,15 @@ export function AdminShell({ children }: { children: ReactNode }) {
     setOpenSubmenu(openSubmenu === label ? null : label);
   };
 
+  const handleLogout = () => {
+    localStorage.removeItem("accessToken");
+    setMobileMenuPath(null);
+    router.replace("/login");
+  };
+
   return (
-      <main className="min-h-screen bg-white font-sans text-slate-900 antialiased">
-        <div className="flex min-h-screen">
+      <main className="min-h-screen min-w-0 bg-white font-sans text-slate-900 antialiased">
+        <div className="flex min-h-screen min-w-0">
           {/* LuckyStrike 다크 사이드바 */}
           <aside
               className={`hidden flex-col bg-[#0F172A] text-slate-300 transition-all duration-300 ease-in-out lg:flex ${
@@ -275,8 +317,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
             <div className="border-t border-slate-800 p-3">
               <button
                   onClick={() => {
-                    localStorage.removeItem("accessToken");
-                    router.replace("/login");
+                    handleLogout();
                   }}
                   className={`w-full flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium text-slate-400 hover:bg-slate-800 hover:text-rose-400 transition ${
                       collapsed ? "justify-center px-0" : ""
@@ -288,22 +329,69 @@ export function AdminShell({ children }: { children: ReactNode }) {
             </div>
           </aside>
 
+          {mobileMenuOpen && <MobileAdminDrawer onClose={() => setMobileMenuPath(null)} onLogout={handleLogout} />}
+
           {/* 메인 콘텐츠 영역 */}
           <div className="flex min-w-0 flex-1 flex-col bg-white">
-            <header className="sticky top-0 z-40 flex h-16 items-center justify-between border-b border-slate-100 bg-white/90 px-6 backdrop-blur-md">
-              <div className="flex items-center gap-2 text-xs font-bold text-slate-700">
+            <header className="sticky top-0 z-40 flex h-14 shrink-0 items-center justify-between border-b border-slate-100 bg-white/95 px-3 backdrop-blur-md sm:h-16 sm:px-6">
+              <div className="flex min-w-0 items-center gap-2 text-xs font-bold text-slate-700 sm:gap-3">
+        <button type="button" onClick={() => setMobileMenuPath(pathname)} className="inline-flex size-10 shrink-0 items-center justify-center rounded-lg text-slate-600 transition hover:bg-slate-100 lg:hidden" aria-label="관리자 메뉴 열기" aria-expanded={mobileMenuOpen} aria-controls="mobile-admin-navigation">
+                  <Menu size={21} />
+                </button>
                 <span className="flex h-8 w-8 items-center justify-center rounded-full border border-rose-200 bg-rose-50 text-rose-600">
                   <CarFront size={18} strokeWidth={2.1} aria-hidden="true" />
                 </span>
-                <span>CheckInClub Admin</span>
+                <span className="truncate">CheckInClub Admin</span>
               </div>
 
             </header>
 
-            <div className="flex-1 p-6">{children}</div>
+            <div className="min-w-0 flex-1 p-3 sm:p-5 lg:p-6">{children}</div>
           </div>
         </div>
       </main>
+  );
+}
+
+function MobileAdminDrawer({ onClose, onLogout }: { onClose: () => void; onLogout: () => void }) {
+  const pathname = usePathname();
+  const [openSubmenu, setOpenSubmenu] = useState<string | null>("2. 권한 & 인증");
+
+  return (
+    <div className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-modal="true" aria-label="관리자 메뉴">
+      <button type="button" className="absolute inset-0 h-full w-full bg-slate-950/55" onClick={onClose} aria-label="메뉴 닫기" />
+      <aside id="mobile-admin-navigation" className="absolute inset-y-0 left-0 flex w-[min(20rem,88vw)] max-w-full flex-col bg-[#0F172A] text-slate-300 shadow-2xl">
+        <div className="flex h-16 shrink-0 items-center justify-between border-b border-slate-800 px-4">
+          <div className="flex items-center gap-3">
+            <span className="flex h-9 w-9 items-center justify-center rounded-xl border border-rose-400/30 bg-rose-500/15 text-rose-300"><CarFront size={21} strokeWidth={2.1} aria-hidden="true" /></span>
+            <span className="flex flex-col text-[13px] font-black leading-[1.05] tracking-[0.08em] text-white"><span>CHECK-IN</span><span className="mt-0.5 text-rose-300">CLUB</span></span>
+          </div>
+          <button type="button" onClick={onClose} className="rounded-lg p-2 text-slate-400 hover:bg-slate-800 hover:text-white" aria-label="메뉴 닫기"><X size={20} /></button>
+        </div>
+        <nav className="flex-1 space-y-1.5 overflow-y-auto p-3" aria-label="모바일 관리자 내비게이션">
+          {menuList.map((item) => {
+            const Icon = item.icon;
+            const active = item.href ? pathname === item.href : item.subItems?.some((sub) => pathname.startsWith(sub.href));
+            const expanded = openSubmenu === item.label;
+            if (item.subItems) {
+              return (
+                <div key={item.label} className="space-y-1">
+                  <button type="button" onClick={() => setOpenSubmenu(expanded ? null : item.label)} aria-expanded={expanded} className={`flex min-h-11 w-full items-center justify-between rounded-xl px-3.5 py-3 text-left text-sm font-medium ${active ? "bg-rose-600 font-bold text-white" : "text-slate-300 hover:bg-slate-800/60 hover:text-white"}`}>
+                    <span className="flex min-w-0 items-center gap-3"><Icon size={19} className="shrink-0" /><span className="truncate">{item.label}</span></span>
+                    {expanded ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
+                  </button>
+                  {expanded && <div className="ml-9 space-y-1 pb-2 pt-1">{item.subItems.map((sub) => <Link key={sub.href} href={sub.href} onClick={onClose} aria-current={pathname === sub.href ? "page" : undefined} className={`block rounded-lg px-3 py-2.5 text-sm ${pathname === sub.href ? "font-bold text-rose-400" : "text-slate-400 hover:text-slate-200"}`}>{sub.label}</Link>)}</div>}
+                </div>
+              );
+            }
+            return <Link key={item.label} href={item.href ?? "/dashboard"} onClick={onClose} aria-current={active ? "page" : undefined} className={`flex min-h-11 items-center gap-3 rounded-xl px-3.5 py-3 text-sm font-medium ${active ? "bg-rose-600 font-bold text-white" : "text-slate-300 hover:bg-slate-800/60 hover:text-white"}`}><Icon size={19} className="shrink-0" /><span className="truncate">{item.label}</span></Link>;
+          })}
+        </nav>
+        <div className="shrink-0 border-t border-slate-800 p-3">
+          <button type="button" onClick={onLogout} className="flex min-h-11 w-full items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium text-slate-300 transition hover:bg-slate-800 hover:text-rose-400"><LogOut size={18} /><span>로그아웃</span></button>
+        </div>
+      </aside>
+    </div>
   );
 }
 
@@ -319,21 +407,21 @@ export function PageHeader({
   action?: ReactNode;
 }) {
   return (
-      <header className="mb-7 flex flex-wrap items-start justify-between gap-4">
-        <div>
+      <header className="mb-5 flex min-w-0 flex-wrap items-start justify-between gap-3 sm:mb-7 sm:gap-4">
+        <div className="min-w-0 flex-1">
           {eyebrow && (
               <p className="mb-1 text-xs font-bold tracking-wide text-rose-600">
                 {eyebrow}
               </p>
           )}
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
+          <h1 className="break-words text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
             {title}
           </h1>
           {description && (
               <p className="mt-1.5 text-sm text-slate-500">{description}</p>
           )}
         </div>
-        {action && <div className="flex items-center gap-2.5">{action}</div>}
+        {action && <div className="flex w-full flex-wrap items-center gap-2.5 sm:w-auto">{action}</div>}
       </header>
   );
 }

@@ -1,12 +1,12 @@
 "use client";
 
-import { type FormEvent, useCallback, useEffect, useState } from "react";
+import { type FormEvent, useEffect, useState } from "react";
 import { PageHeader } from "@/components/admin-shell";
 import { archiveAdminRecord, createAdminRecord, fulfillAdminDeletionRequest, getAdminRecords, getAdminUserDataExport, updateAdminRecord, type AdminRecord } from "@/services/adminApi";
 import { Archive, Download, Plus, Search, Trash2 } from "lucide-react";
 
-export function AdminRecordsPage({ type, eyebrow, title, description, canCreate = true, readOnly = false }: {
-  type: string; eyebrow: string; title: string; description: string; canCreate?: boolean; readOnly?: boolean;
+export function AdminRecordsPage({ type, eyebrow, title, description, canCreate = true, readOnly = false, autoRefreshMs }: {
+  type: string; eyebrow: string; title: string; description: string; canCreate?: boolean; readOnly?: boolean; autoRefreshMs?: number;
 }) {
   const [records, setRecords] = useState<AdminRecord[]>([]);
   const [search, setSearch] = useState("");
@@ -16,23 +16,26 @@ export function AdminRecordsPage({ type, eyebrow, title, description, canCreate 
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
-  const refresh = useCallback(async (signal?: AbortSignal) => {
-    try {
-      setError("");
-      const items = await getAdminRecords(type, search, signal);
-      if (!signal?.aborted) setRecords(items.filter((item) => item.status !== "ARCHIVED"));
-    } catch (cause) {
-      if (!signal?.aborted) setError(cause instanceof Error ? cause.message : "데이터를 불러오지 못했습니다.");
-    } finally {
-      if (!signal?.aborted) setLoading(false);
-    }
-  }, [search, type]);
-
   useEffect(() => {
-    const controller = new AbortController();
-    void refresh(controller.signal);
-    return () => controller.abort();
-  }, [refresh]);
+    let active = true;
+    let currentController: AbortController | undefined;
+    const load = () => {
+      currentController?.abort();
+      const controller = new AbortController();
+      currentController = controller;
+      getAdminRecords(type, search, controller.signal)
+        .then((items) => { if (active) setRecords(items.filter((item) => item.status !== "ARCHIVED")); })
+        .catch((cause) => {
+          if (active && !controller.signal.aborted) setError(cause instanceof Error ? cause.message : "데이터를 불러오지 못했습니다.");
+        })
+        .finally(() => {
+          if (active) setLoading(false);
+        });
+    };
+    load();
+    const interval = autoRefreshMs ? window.setInterval(load, autoRefreshMs) : undefined;
+    return () => { active = false; currentController?.abort(); if (interval) window.clearInterval(interval); };
+  }, [autoRefreshMs, search, type]);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -132,7 +135,7 @@ export function AdminRecordsPage({ type, eyebrow, title, description, canCreate 
 
       <div className="mb-4 flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5">
         <Search size={16} className="text-slate-400" />
-        <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="제목, 내용, 담당자로 검색" className="w-full bg-transparent text-sm outline-none" />
+        <input value={search} onChange={(event) => { setLoading(true); setError(""); setSearch(event.target.value); }} placeholder="제목, 내용, 담당자로 검색" className="w-full bg-transparent text-sm outline-none" />
       </div>
 
       <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">

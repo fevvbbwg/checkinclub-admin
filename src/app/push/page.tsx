@@ -20,7 +20,18 @@ export default function PushPage() {
     finally { if (!signal?.aborted) setLoading(false); }
   }, []);
 
-  useEffect(() => { const controller = new AbortController(); void refresh(controller.signal); return () => controller.abort(); }, [refresh]);
+  useEffect(() => {
+    const controller = new AbortController();
+    getAdminRecords("PUSH", "", controller.signal)
+      .then(setHistory)
+      .catch((cause) => {
+        if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : "발송 이력을 불러오지 못했습니다.");
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoading(false);
+      });
+    return () => controller.abort();
+  }, []);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();

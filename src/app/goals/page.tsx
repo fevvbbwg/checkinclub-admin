@@ -12,16 +12,20 @@ export default function GoalsPage() {
   const [error, setError] = useState("");
 
   useEffect(() => {
-    const controller = new AbortController();
-    getAdminGoals(controller.signal)
-      .then(setGoals)
-      .catch((cause) => {
-        if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : "목표 목록을 불러오지 못했습니다.");
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setLoading(false);
-      });
-    return () => controller.abort();
+    let active = true;
+    let controller: AbortController | undefined;
+    const load = () => {
+      controller?.abort();
+      controller = new AbortController();
+      const requestController = controller;
+      getAdminGoals(requestController.signal)
+        .then((goals) => { if (active) { setGoals(goals); setError(""); } })
+        .catch((cause) => { if (active && !requestController.signal.aborted) setError(cause instanceof Error ? cause.message : "목표 목록을 불러오지 못했습니다."); })
+        .finally(() => { if (active) setLoading(false); });
+    };
+    load();
+    const interval = window.setInterval(load, 10000);
+    return () => { active = false; controller?.abort(); window.clearInterval(interval); };
   }, []);
 
   const filteredGoals = useMemo(() => {

@@ -11,16 +11,20 @@ export default function AiMonitoringPage() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    const controller = new AbortController();
-    getAdminAiStatus(controller.signal)
-      .then(setStatus)
-      .catch((cause) => {
-        if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : "AI 상태를 불러오지 못했습니다.");
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setLoading(false);
-      });
-    return () => controller.abort();
+    let active = true;
+    let controller: AbortController | undefined;
+    const load = () => {
+      controller?.abort();
+      controller = new AbortController();
+      const requestController = controller;
+      getAdminAiStatus(requestController.signal)
+        .then((value) => { if (active) { setStatus(value); setError(""); } })
+        .catch((cause) => { if (active && !requestController.signal.aborted) setError(cause instanceof Error ? cause.message : "AI 상태를 불러오지 못했습니다."); })
+        .finally(() => { if (active) setLoading(false); });
+    };
+    load();
+    const interval = window.setInterval(load, 10000);
+    return () => { active = false; controller?.abort(); window.clearInterval(interval); };
   }, []);
 
   return (

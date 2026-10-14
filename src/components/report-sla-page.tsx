@@ -42,9 +42,15 @@ export function ReportSlaPage() {
   }, []);
 
   useEffect(() => {
-    const controller = new AbortController();
-    void refresh(controller.signal);
-    return () => controller.abort();
+    let controller: AbortController | undefined;
+    const load = () => {
+      controller?.abort();
+      controller = new AbortController();
+      void refresh(controller.signal);
+    };
+    load();
+    const interval = window.setInterval(load, 10000);
+    return () => { controller?.abort(); window.clearInterval(interval); };
   }, [refresh]);
 
   const openRecords = useMemo(() => records.filter((record) => !CLOSED_STATUSES.has(record.status.toUpperCase())), [records]);

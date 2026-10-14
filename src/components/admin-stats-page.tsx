@@ -19,11 +19,19 @@ export function AdminStatsPage({ kind }: { kind: keyof typeof labels }) {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   useEffect(() => {
-    const controller = new AbortController();
-    getAdminStatsSummary(controller.signal).then(setData).catch((cause) => {
-      if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : "통계를 불러오지 못했습니다.");
-    }).finally(() => { if (!controller.signal.aborted) setLoading(false); });
-    return () => controller.abort();
+    let active = true;
+    let controller: AbortController | undefined;
+    const load = () => {
+      controller?.abort();
+      controller = new AbortController();
+      const requestController = controller;
+      getAdminStatsSummary(requestController.signal).then((summary) => { if (active) { setData(summary); setError(""); } }).catch((cause) => {
+        if (active && !requestController.signal.aborted) setError(cause instanceof Error ? cause.message : "통계를 불러오지 못했습니다.");
+      }).finally(() => { if (active) setLoading(false); });
+    };
+    load();
+    const interval = window.setInterval(load, 10000);
+    return () => { active = false; controller?.abort(); window.clearInterval(interval); };
   }, []);
 
   return <div>

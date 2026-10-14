@@ -18,18 +18,20 @@ export default function CheckinsPage() {
   const [deletingId, setDeletingId] = useState<number | null>(null);
 
   useEffect(() => {
-    const controller = new AbortController();
-    setLoading(true);
-    setError("");
-    getAdminCheckins("ALL", 0, 100, controller.signal)
-      .then((page) => setItems(page.content))
-      .catch((cause) => {
-        if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : "체크인 목록을 불러오지 못했습니다.");
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setLoading(false);
-      });
-    return () => controller.abort();
+    let active = true;
+    let controller: AbortController | undefined;
+    const load = () => {
+      controller?.abort();
+      controller = new AbortController();
+      const requestController = controller;
+      getAdminCheckins("ALL", 0, 100, requestController.signal)
+        .then((page) => { if (active) { setItems(page.content); setError(""); } })
+        .catch((cause) => { if (active && !requestController.signal.aborted) setError(cause instanceof Error ? cause.message : "체크인 목록을 불러오지 못했습니다."); })
+        .finally(() => { if (active) setLoading(false); });
+    };
+    load();
+    const interval = window.setInterval(load, 10000);
+    return () => { active = false; controller?.abort(); window.clearInterval(interval); };
   }, []);
 
   const filteredItems = useMemo(() => {

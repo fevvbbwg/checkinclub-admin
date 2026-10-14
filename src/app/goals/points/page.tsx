@@ -17,11 +17,21 @@ export default function PointAdjustmentPage() {
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    const controller = new AbortController();
-    getAdminUsers("", 0, 100, controller.signal).then((page) => setUsers(page.content)).catch((cause) => {
-      if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : "회원 데이터를 불러오지 못했습니다.");
-    }).finally(() => { if (!controller.signal.aborted) setLoading(false); });
-    return () => controller.abort();
+    let active = true;
+    let controller: AbortController | undefined;
+    const load = () => {
+      controller?.abort();
+      controller = new AbortController();
+      const requestController = controller;
+      getAdminUsers("", 0, 100, requestController.signal).then((page) => {
+        if (active) { setUsers(page.content); setError(""); }
+      }).catch((cause) => {
+        if (active && !requestController.signal.aborted) setError(cause instanceof Error ? cause.message : "회원 데이터를 불러오지 못했습니다.");
+      }).finally(() => { if (active) setLoading(false); });
+    };
+    load();
+    const interval = window.setInterval(load, 10000);
+    return () => { active = false; controller?.abort(); window.clearInterval(interval); };
   }, []);
 
   const visible = useMemo(() => {

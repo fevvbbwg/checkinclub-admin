@@ -16,25 +16,27 @@ export default function UsersPage() {
   const [updatingStatus, setUpdatingStatus] = useState(false);
 
   useEffect(() => {
-    const controller = new AbortController();
-    setLoading(true);
-    setError("");
-
-    getAdminUsers(searchQuery, 0, 100, controller.signal)
-      .then((page) => {
-        setUsers(page.content);
-        setTotalUsers(page.totalElements);
-      })
-      .catch((cause) => {
-        if (!controller.signal.aborted) {
-          setError(cause instanceof Error ? cause.message : "회원 목록을 불러오지 못했습니다.");
-        }
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setLoading(false);
-      });
-
-    return () => controller.abort();
+    let active = true;
+    let controller: AbortController | undefined;
+    const load = () => {
+      controller?.abort();
+      controller = new AbortController();
+      const requestController = controller;
+      getAdminUsers(searchQuery, 0, 100, requestController.signal)
+        .then((page) => {
+          if (!active) return;
+          setUsers(page.content);
+          setTotalUsers(page.totalElements);
+          setError("");
+        })
+        .catch((cause) => {
+          if (active && !requestController.signal.aborted) setError(cause instanceof Error ? cause.message : "회원 목록을 불러오지 못했습니다.");
+        })
+        .finally(() => { if (active) setLoading(false); });
+    };
+    load();
+    const interval = window.setInterval(load, 10000);
+    return () => { active = false; controller?.abort(); window.clearInterval(interval); };
   }, [searchQuery]);
 
   async function handleDelete(user: AdminUser) {
@@ -76,7 +78,7 @@ export default function UsersPage() {
         <Search size={16} className="text-slate-400" />
         <input
           value={searchQuery}
-          onChange={(event) => setSearchQuery(event.target.value)}
+          onChange={(event) => { setLoading(true); setError(""); setSearchQuery(event.target.value); }}
           placeholder="아이디, 닉네임, 이메일 검색"
           className="w-full bg-transparent text-sm outline-none"
         />
@@ -110,7 +112,6 @@ export default function UsersPage() {
                   <p className="font-bold text-slate-900">{user.nickname}</p>
                   <p className="mt-0.5 text-[10px] text-slate-400">{user.username} · #{user.id}</p>
                 </td>
-                <td className="p-4">{user.status}</td>
                 <td className="p-4">{user.email || "—"}</td>
                 <td className="p-4">
                   <span className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-2 py-1 font-bold text-slate-700">
@@ -118,6 +119,7 @@ export default function UsersPage() {
                     {user.role === "ROLE_ADMIN" ? "관리자" : "일반 회원"}
                   </span>
                 </td>
+                <td className="p-4">{user.status}</td>
                 <td className="p-4">{user.exp.toLocaleString()}</td>
                 <td className="p-4">{user.currentStreak}일</td>
                 <td className="p-4 text-slate-500">{user.createdAt?.slice(0, 10) ?? "—"}</td>
