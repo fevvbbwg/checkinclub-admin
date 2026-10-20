@@ -37,6 +37,8 @@ export default function DashboardPage() {
   const [checkins, setCheckins] = useState<AdminCheckIn[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [statsError, setStatsError] = useState(false);
+  const [checkinsError, setCheckinsError] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -45,24 +47,36 @@ export default function DashboardPage() {
       controller?.abort();
       controller = new AbortController();
       const requestController = controller;
-      Promise.all([
+      Promise.allSettled([
         getDashboardSummary({ signal: requestController.signal }),
-        getAdminStatsSummary(requestController.signal).catch(() => null),
-        getAdminCheckins("ALL", 0, 100, requestController.signal).catch(() => null),
+        getAdminStatsSummary(requestController.signal),
+        getAdminCheckins("ALL", 0, 100, requestController.signal),
       ])
-        .then(([dashboard, adminStats, checkinPage]) => {
-          if (!active) return;
-          setSummary(dashboard);
-          setStats(adminStats);
-          setCheckins(checkinPage?.content ?? []);
-          setError(null);
-        })
-        .catch((cause) => {
+        .then(([dashboardResult, statsResult, checkinsResult]) => {
           if (!active || requestController.signal.aborted) return;
-          console.error("대시보드 데이터를 불러오는데 실패했습니다:", cause);
-          setError("대시보드 데이터를 불러오지 못했습니다. 백엔드 연결과 로그인 상태를 확인하세요.");
+          if (dashboardResult.status === "fulfilled") {
+            setSummary(dashboardResult.value);
+            setError(null);
+          } else {
+            setSummary(null);
+            setError("대시보드 데이터를 불러오지 못했습니다. 백엔드 연결과 로그인 상태를 확인하세요.");
+          }
+          if (statsResult.status === "fulfilled") {
+            setStats(statsResult.value);
+            setStatsError(false);
+          } else {
+            setStats(null);
+            setStatsError(true);
+          }
+          if (checkinsResult.status === "fulfilled") {
+            setCheckins(checkinsResult.value.content);
+            setCheckinsError(false);
+          } else {
+            setCheckins([]);
+            setCheckinsError(true);
+          }
         })
-        .finally(() => { if (active) setLoading(false); });
+        .finally(() => { if (active && !requestController.signal.aborted) setLoading(false); });
     };
     load();
     const activityController = new AbortController();
@@ -90,7 +104,7 @@ export default function DashboardPage() {
     { label: "전체 회원", value: summary?.totalUsers, suffix: "명", hint: "누적 가입", icon: Users, tone: "blue" },
     { label: "오늘 체크인", value: summary?.todayCheckins, suffix: "건", hint: "오늘 기준", icon: CheckCircle2, tone: "emerald" },
     { label: "활성 크루", value: summary?.activeCrews, suffix: "개", hint: "모집·운영 중", icon: Flag, tone: "violet" },
-    { label: "시스템 사용률", value: summary?.systemLoad, suffix: "%", hint: (summary?.systemLoad ?? 0) > 80 ? "확인 필요" : "정상 범위", icon: Activity, tone: (summary?.systemLoad ?? 0) > 80 ? "rose" : "slate" },
+    { label: "시스템 사용률", value: summary?.systemLoad, suffix: "%", hint: summary?.systemLoad == null ? "측정 불가" : summary.systemLoad > 80 ? "확인 필요" : "정상 범위", icon: Activity, tone: summary?.systemLoad != null && summary.systemLoad > 80 ? "rose" : "slate" },
   ] as const;
 
   const quickLinks = [
@@ -123,7 +137,7 @@ export default function DashboardPage() {
             <div><h2 className="text-base font-bold text-slate-900">최근 7일 체크인</h2><p className="mt-1 text-xs text-slate-500">최근 체크인 목록에 기록된 실제 활동 수</p></div>
             <Link href="/checkins" className="inline-flex items-center gap-1 text-xs font-bold text-rose-600 hover:text-rose-700">전체 보기 <ArrowRight size={14} /></Link>
           </div>
-          <div className="mt-7 grid h-44 grid-cols-7 items-end gap-2 border-b border-slate-100 pb-2 sm:gap-4" aria-label="최근 7일 일별 체크인 수">
+          {checkinsError ? <p role="alert" className="mt-7 text-center text-sm text-rose-600">체크인 목록을 불러오지 못했습니다.</p> : <div className="mt-7 grid h-44 grid-cols-7 items-end gap-2 border-b border-slate-100 pb-2 sm:gap-4" aria-label="최근 7일 일별 체크인 수">
             {week.map(({ key, label, count }) => (
               <div key={key} className="flex h-full flex-col items-center justify-end gap-2">
                 <span className="text-[11px] font-semibold text-slate-500">{count}</span>
@@ -133,8 +147,8 @@ export default function DashboardPage() {
                 <span className="text-[11px] font-medium text-slate-400">{label}</span>
               </div>
             ))}
-          </div>
-          {checkins.length === 0 && !loading && <p className="mt-3 text-center text-xs text-slate-400">아직 표시할 체크인 활동이 없습니다.</p>}
+          </div>}
+          {checkins.length === 0 && !loading && !checkinsError && <p className="mt-3 text-center text-xs text-slate-400">아직 표시할 체크인 활동이 없습니다.</p>}
         </section>
 
         <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
@@ -166,7 +180,7 @@ export default function DashboardPage() {
                 <div className="shrink-0 text-right"><span className="rounded-full bg-slate-100 px-2 py-1 text-[10px] font-bold text-slate-600">{statusLabel(item.status)}</span><p className="mt-1.5 text-[10px] text-slate-400">{shortDate(item.checkinTime ?? item.checkinDate)}</p></div>
               </div>
             ))}
-          </div> : <p className="p-8 text-center text-sm text-slate-400">최근 체크인 기록이 없습니다.</p>}
+          </div> : checkinsError ? <p role="alert" className="p-8 text-center text-sm text-rose-600">체크인 기록을 불러오지 못했습니다.</p> : <p className="p-8 text-center text-sm text-slate-400">최근 체크인 기록이 없습니다.</p>}
         </section>
 
         <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
@@ -177,7 +191,7 @@ export default function DashboardPage() {
               ["누적 신고 기록", stats?.totalReports], ["미처리 신고 기록", stats?.openReports],
             ].map(([label, value]) => <div key={String(label)} className="flex items-center justify-between py-3"><span className="text-sm text-slate-500">{label}</span><span className="text-sm font-bold text-slate-800">{loading ? "—" : typeof value === "number" ? value.toLocaleString() : "—"}</span></div>)}
           </div>
-          {!stats && !loading && <p className="mt-2 text-xs text-slate-400">세부 집계를 불러오지 못했습니다.</p>}
+          {statsError && !loading && <p className="mt-2 text-xs text-rose-600">세부 집계를 불러오지 못했습니다.</p>}
         </section>
       </div>
     </div>

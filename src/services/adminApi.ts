@@ -5,7 +5,7 @@ export interface DashboardSummaryResponse {
     totalUsers: number;
     todayCheckins: number;
     activeCrews: number;
-    systemLoad: number;
+    systemLoad: number | null;
 }
 
 export interface ApiPage<T> {
@@ -62,28 +62,28 @@ export interface AdminCheckIn {
 }
 
 export interface AdminSystemStatus {
-    cpuUsage: number;
-    memoryUsage: number;
+    cpuUsage: number | null;
+    memoryUsage: number | null;
     uptime: string;
-    tasks: { name: string; status: string; lastRun: string }[];
+    tasks: { name: string; status: string; lastRun: string }[] | null;
 }
 
 export interface AdminAiStatus {
-  acceptanceRate: number;
+  acceptanceRate: number | null;
   acceptedCount: number;
   rejectedCount: number;
 }
 
 export interface AdminGoal {
   id: number;
-  title: string;
-  raceCourse: string;
-  goalType: string;
-  username: string;
-  nickname: string;
-  completionRate: number;
-  status: string;
-  isAiGenerated: boolean;
+  title: string | null;
+  raceCourse: string | null;
+  goalType: string | null;
+  username: string | null;
+  nickname: string | null;
+  completionRate: number | null;
+  status: string | null;
+  isAiGenerated: boolean | null;
   startDate: string | null;
   targetDate: string | null;
 }
@@ -282,7 +282,19 @@ export async function watchAdminRecordEvents(_type: string, onChange: () => void
       if (!signal.aborted) onChange();
     }, 80);
   };
-  signal.addEventListener("abort", () => window.clearTimeout(refreshTimer), { once: true });
+  const refreshOnReconnect = () => {
+    if (document.visibilityState === "visible") scheduleRefresh();
+  };
+  const reconciliationTimer = window.setInterval(() => {
+    if (document.visibilityState === "visible") scheduleRefresh();
+  }, 30000);
+  const cleanup = () => {
+    window.clearTimeout(refreshTimer);
+    window.clearInterval(reconciliationTimer);
+    document.removeEventListener("visibilitychange", refreshOnReconnect);
+  };
+  signal.addEventListener("abort", cleanup, { once: true });
+  document.addEventListener("visibilitychange", refreshOnReconnect);
 
   while (!signal.aborted) {
     try {

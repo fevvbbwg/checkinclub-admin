@@ -35,7 +35,7 @@ export default function AiMonitoringPage() {
       {error && <p role="alert" className="mb-4 rounded-lg bg-rose-50 p-3 text-sm text-rose-700">{error}</p>}
 
       <div className="mb-6 grid gap-4 sm:grid-cols-2">
-        <Metric label="재설계 수락률" value={loading ? "불러오는 중" : status ? `${status.acceptanceRate}%` : "—"} icon={<Brain size={16} />} />
+        <Metric label="재설계 수락률" value={loading ? "불러오는 중" : status?.acceptanceRate == null ? "—" : `${status.acceptanceRate}%`} icon={<Brain size={16} />} />
         <Metric label="수락 / 거절" value={loading ? "불러오는 중" : status ? `${status.acceptedCount} / ${status.rejectedCount}` : "—"} icon={<Zap size={16} />} />
       </div>
     </div>

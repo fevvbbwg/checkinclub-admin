@@ -56,8 +56,8 @@ export default function SystemStatusPage() {
       {error && <p role="alert" className="mb-4 rounded-lg bg-rose-50 p-3 text-sm text-rose-700">{error}</p>}
 
       <div className="mb-6 grid gap-4 sm:grid-cols-3">
-        <MetricCard label="CPU 사용률" value={status ? `${status.cpuUsage}%` : "—"} icon={<Cpu size={16} />} />
-        <MetricCard label="메모리 사용률" value={status ? `${status.memoryUsage}%` : "—"} icon={<Server size={16} />} />
+        <MetricCard label="CPU 사용률" value={status?.cpuUsage == null ? "측정 불가" : `${status.cpuUsage}%`} icon={<Cpu size={16} />} />
+        <MetricCard label="메모리 사용률" value={status?.memoryUsage == null ? "측정 불가" : `${status.memoryUsage}%`} icon={<Server size={16} />} />
         <MetricCard label="가동 시간" value={status?.uptime ?? "—"} icon={<RefreshCw size={16} />} />
       </div>
 
