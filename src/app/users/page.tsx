@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { PageHeader } from "@/components/admin-shell";
-import { deleteAdminUser, getAdminUsers, updateAdminUserStatus, type AdminUser } from "@/services/adminApi";
+import { deleteAdminUser, getAdminUsers, updateAdminUserStatus, watchAdminRecordEvents, type AdminUser } from "@/services/adminApi";
 import { Search, Shield, Trash2, X, Ban, RotateCcw } from "lucide-react";
 
 export default function UsersPage() {
@@ -35,8 +35,10 @@ export default function UsersPage() {
         .finally(() => { if (active) setLoading(false); });
     };
     load();
+    const activityController = new AbortController();
+    void watchAdminRecordEvents("USER_ACTIVITY", load, activityController.signal);
     const interval = window.setInterval(load, 10000);
-    return () => { active = false; controller?.abort(); window.clearInterval(interval); };
+    return () => { active = false; controller?.abort(); activityController.abort(); window.clearInterval(interval); };
   }, [searchQuery]);
 
   async function handleDelete(user: AdminUser) {

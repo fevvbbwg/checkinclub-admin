@@ -2,7 +2,7 @@
 
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { PageHeader } from "@/components/admin-shell";
-import { getAdminGoals, type AdminGoal } from "@/services/adminApi";
+import { getAdminGoals, watchAdminRecordEvents, type AdminGoal } from "@/services/adminApi";
 import { Search, Target, Trophy } from "lucide-react";
 
 export default function GoalsPage() {
@@ -10,6 +10,7 @@ export default function GoalsPage() {
   const [searchQuery, setSearchQuery] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [reloadToken, setReloadToken] = useState(0);
 
   useEffect(() => {
     let active = true;
@@ -24,9 +25,11 @@ export default function GoalsPage() {
         .finally(() => { if (active) setLoading(false); });
     };
     load();
+    const activityController = new AbortController();
+    void watchAdminRecordEvents("USER_ACTIVITY", load, activityController.signal);
     const interval = window.setInterval(load, 10000);
-    return () => { active = false; controller?.abort(); window.clearInterval(interval); };
-  }, []);
+    return () => { active = false; controller?.abort(); activityController.abort(); window.clearInterval(interval); };
+  }, [reloadToken]);
 
   const filteredGoals = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
@@ -40,11 +43,11 @@ export default function GoalsPage() {
   return (
     <div>
       <PageHeader eyebrow="GOALS & RACE MONITORING" title="목표 달성 현황" description="백엔드 DB에 저장된 목표와 진행 현황입니다." />
-      {error && <p role="alert" className="mb-4 rounded-lg bg-rose-50 p-3 text-sm text-rose-700">{error}</p>}
+      {error && <div role="alert" className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg bg-rose-50 p-3 text-sm text-rose-700"><span>{error}</span><button type="button" onClick={() => { setLoading(true); setError(""); setReloadToken((value) => value + 1); }} className="rounded-lg border border-rose-200 bg-white px-3 py-1.5 text-xs font-semibold hover:bg-rose-100">다시 불러오기</button></div>}
 
       <div className="mb-6 grid gap-4 sm:grid-cols-2">
-        <Metric label="진행 중인 목표" value={loading ? "—" : `${activeGoals}개`} icon={<Trophy size={16} />} />
-        <Metric label="평균 달성률" value={loading || !goals.length ? "—" : `${avgCompletion.toFixed(1)}%`} icon={<Target size={16} />} />
+        <Metric label="진행 중인 목표" value={loading || error ? "—" : `${activeGoals}개`} icon={<Trophy size={16} />} />
+        <Metric label="평균 달성률" value={loading || error || !goals.length ? "—" : `${avgCompletion.toFixed(1)}%`} icon={<Target size={16} />} />
       </div>
 
       <div className="mb-5 flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5">

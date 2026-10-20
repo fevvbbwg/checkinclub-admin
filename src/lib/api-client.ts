@@ -1,4 +1,4 @@
-const BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8082";
+export const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8082";
 
 export async function fetchApi<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
     const isLoginRequest = endpoint === "/api/auth/login";
@@ -14,10 +14,17 @@ export async function fetchApi<T>(endpoint: string, options: RequestInit = {}): 
         headers.set("Authorization", `Bearer ${token}`);
     }
 
-    const response = await fetch(`${BASE_URL}${endpoint}`, {
-        ...options,
-        headers,
-    });
+    const requestInit: RequestInit = { ...options, headers };
+    let response: Response;
+    try {
+        response = await fetch(`${API_BASE_URL}${endpoint}`, requestInit);
+    } catch (cause) {
+        const method = (options.method ?? "GET").toUpperCase();
+        if (method !== "GET" || options.signal?.aborted || !(cause instanceof TypeError)) throw cause;
+        await new Promise((resolve) => setTimeout(resolve, 300));
+        if (options.signal?.aborted) throw cause;
+        response = await fetch(`${API_BASE_URL}${endpoint}`, requestInit);
+    }
 
     if (!response.ok) {
         const errorData: unknown = await response.json().catch(() => null);

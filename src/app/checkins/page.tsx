@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { PageHeader } from "@/components/admin-shell";
-import { deleteAdminCheckin, getAdminCheckins, type AdminCheckIn } from "@/services/adminApi";
+import { deleteAdminCheckin, getAdminCheckins, watchAdminRecordEvents, type AdminCheckIn } from "@/services/adminApi";
 import { Heart, MessageSquare, Search, Trash2 } from "lucide-react";
 
 function statusLabel(status: string | null) {
@@ -30,8 +30,10 @@ export default function CheckinsPage() {
         .finally(() => { if (active) setLoading(false); });
     };
     load();
+    const activityController = new AbortController();
+    void watchAdminRecordEvents("USER_ACTIVITY", load, activityController.signal);
     const interval = window.setInterval(load, 10000);
-    return () => { active = false; controller?.abort(); window.clearInterval(interval); };
+    return () => { active = false; controller?.abort(); activityController.abort(); window.clearInterval(interval); };
   }, []);
 
   const filteredItems = useMemo(() => {

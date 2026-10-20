@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { AlertTriangle, Clock3, Search, ShieldCheck, Users } from "lucide-react";
 import { PageHeader } from "@/components/admin-shell";
-import { getAdminRecords, updateAdminRecord, type AdminRecord } from "@/services/adminApi";
+import { getAdminRecords, updateAdminRecord, watchAdminRecordEvents, type AdminRecord } from "@/services/adminApi";
 
 const SLA_HOURS = 24;
 const CLOSED_STATUSES = new Set(["RESOLVED", "COMPLETED", "CLOSED"]);
@@ -49,8 +49,10 @@ export function ReportSlaPage() {
       void refresh(controller.signal);
     };
     load();
+    const activityController = new AbortController();
+    void watchAdminRecordEvents("REPORT", load, activityController.signal);
     const interval = window.setInterval(load, 10000);
-    return () => { controller?.abort(); window.clearInterval(interval); };
+    return () => { controller?.abort(); activityController.abort(); window.clearInterval(interval); };
   }, [refresh]);
 
   const openRecords = useMemo(() => records.filter((record) => !CLOSED_STATUSES.has(record.status.toUpperCase())), [records]);
@@ -92,7 +94,7 @@ export function ReportSlaPage() {
       </div>
 
       <p className="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs leading-5 text-amber-900">
-        처리 기준은 신고 등록 후 24시간으로 표시합니다. 앱에서 접수한 신고는 <code>POST /api/user/reports</code>로 저장되고, 관리자가 직접 기록할 때는 <a className="font-semibold underline" href="/reports">신고 관리 목록</a>을 이용하세요.
+        처리 기준은 신고 등록 후 24시간으로 표시합니다. 사용자 앱에서 접수된 신고는 <a className="font-semibold underline" href="/reports">신고 관리 목록</a>에서 확인할 수 있습니다.
       </p>
 
       <div className="mb-4 flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5">

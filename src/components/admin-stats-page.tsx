@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { PageHeader } from "@/components/admin-shell";
-import { getAdminStatsSummary, type AdminStatsSummary } from "@/services/adminApi";
+import { getAdminStatsSummary, watchAdminRecordEvents, type AdminStatsSummary } from "@/services/adminApi";
 
 const labels: Record<string, { eyebrow: string; title: string; description: string; values: (keyof AdminStatsSummary)[] }> = {
   users: { eyebrow: "USER STATISTICS", title: "회원 통계", description: "회원·목표·크루의 DB 집계입니다.", values: ["totalUsers", "totalGoals", "activeGoals", "activeCrews"] },
@@ -18,6 +18,7 @@ export function AdminStatsPage({ kind }: { kind: keyof typeof labels }) {
   const [data, setData] = useState<AdminStatsSummary | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
+  const [reloadToken, setReloadToken] = useState(0);
   useEffect(() => {
     let active = true;
     let controller: AbortController | undefined;
@@ -30,14 +31,16 @@ export function AdminStatsPage({ kind }: { kind: keyof typeof labels }) {
       }).finally(() => { if (active) setLoading(false); });
     };
     load();
+    const activityController = new AbortController();
+    void watchAdminRecordEvents("USER_ACTIVITY", load, activityController.signal);
     const interval = window.setInterval(load, 10000);
-    return () => { active = false; controller?.abort(); window.clearInterval(interval); };
-  }, []);
+    return () => { active = false; controller?.abort(); activityController.abort(); window.clearInterval(interval); };
+  }, [reloadToken]);
 
   return <div>
     <PageHeader eyebrow={config.eyebrow} title={config.title} description={config.description} />
-    {error && <p role="alert" className="mb-4 rounded-lg bg-rose-50 p-3 text-sm text-rose-700">{error}</p>}
-    <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">{config.values.map((key) => <article key={key} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"><p className="text-xs font-semibold text-slate-500">{valueLabels[key]}</p><p className="mt-3 text-2xl font-bold text-slate-900">{loading ? "—" : (data?.[key] ?? 0).toLocaleString()}</p></article>)}</div>
+    {error && <div role="alert" className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg bg-rose-50 p-3 text-sm text-rose-700"><span>{error}</span><button type="button" onClick={() => { setLoading(true); setError(""); setReloadToken((value) => value + 1); }} className="rounded-lg border border-rose-200 bg-white px-3 py-1.5 text-xs font-semibold hover:bg-rose-100">다시 불러오기</button></div>}
+    <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">{config.values.map((key) => { const value = data?.[key]; return <article key={key} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"><p className="text-xs font-semibold text-slate-500">{valueLabels[key]}</p><p className="mt-3 text-2xl font-bold text-slate-900">{loading || value == null ? "—" : value.toLocaleString()}</p></article>; })}</div>
     {kind === "reports" && <p className="mt-4 text-xs text-slate-400">신고 건수는 관리자 신고 기록으로 저장된 항목 기준입니다.</p>}
   </div>;
 }

@@ -8,6 +8,7 @@ import {
   getAdminCheckins,
   getAdminStatsSummary,
   getDashboardSummary,
+  watchAdminRecordEvents,
   type AdminCheckIn,
   type AdminStatsSummary,
   type DashboardSummaryResponse,
@@ -64,8 +65,10 @@ export default function DashboardPage() {
         .finally(() => { if (active) setLoading(false); });
     };
     load();
+    const activityController = new AbortController();
+    void watchAdminRecordEvents("USER_ACTIVITY", load, activityController.signal);
     const interval = window.setInterval(load, 10000);
-    return () => { active = false; controller?.abort(); window.clearInterval(interval); };
+    return () => { active = false; controller?.abort(); activityController.abort(); window.clearInterval(interval); };
   }, []);
 
   const week = useMemo(() => {

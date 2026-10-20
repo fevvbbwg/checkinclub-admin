@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { PageHeader } from "@/components/admin-shell";
-import { getAdminUsers, updateAdminUserStatus, type AdminUser } from "@/services/adminApi";
+import { getAdminUsers, updateAdminUserStatus, watchAdminRecordEvents, type AdminUser } from "@/services/adminApi";
 import { RotateCcw, Search } from "lucide-react";
 
 export default function SuspendedUsersPage() {
@@ -24,8 +24,10 @@ export default function SuspendedUsersPage() {
         .finally(() => { if (active) setLoading(false); });
     };
     load();
+    const activityController = new AbortController();
+    void watchAdminRecordEvents("USER_ACTIVITY", load, activityController.signal);
     const interval = window.setInterval(load, 10000);
-    return () => { active = false; controller?.abort(); window.clearInterval(interval); };
+    return () => { active = false; controller?.abort(); activityController.abort(); window.clearInterval(interval); };
   }, []);
 
   const filtered = useMemo(() => {

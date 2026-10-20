@@ -2,7 +2,7 @@
 
 import { type FormEvent, useCallback, useEffect, useState } from "react";
 import { PageHeader } from "@/components/admin-shell";
-import { getAdminRecords, sendAdminPush, type AdminRecord } from "@/services/adminApi";
+import { getAdminRecords, sendAdminPush, watchAdminRecordEvents, type AdminRecord } from "@/services/adminApi";
 
 export default function PushPage() {
   const [title, setTitle] = useState("");
@@ -21,17 +21,18 @@ export default function PushPage() {
   }, []);
 
   useEffect(() => {
-    const controller = new AbortController();
-    getAdminRecords("PUSH", "", controller.signal)
-      .then(setHistory)
-      .catch((cause) => {
-        if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : "발송 이력을 불러오지 못했습니다.");
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setLoading(false);
-      });
-    return () => controller.abort();
-  }, []);
+    let request: AbortController | undefined;
+    const events = new AbortController();
+    const load = () => {
+      request?.abort();
+      request = new AbortController();
+      void refresh(request.signal);
+    };
+    load();
+    void watchAdminRecordEvents("PUSH", load, events.signal);
+    const interval = window.setInterval(load, 10000);
+    return () => { request?.abort(); events.abort(); window.clearInterval(interval); };
+  }, [refresh]);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();

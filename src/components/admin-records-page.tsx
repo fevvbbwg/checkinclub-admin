@@ -2,10 +2,10 @@
 
 import { type FormEvent, useEffect, useState } from "react";
 import { PageHeader } from "@/components/admin-shell";
-import { archiveAdminRecord, createAdminRecord, fulfillAdminDeletionRequest, getAdminRecords, getAdminUserDataExport, updateAdminRecord, type AdminRecord } from "@/services/adminApi";
+import { archiveAdminRecord, createAdminRecord, fulfillAdminDeletionRequest, getAdminRecords, getAdminUserDataExport, updateAdminRecord, watchAdminRecordEvents, type AdminRecord } from "@/services/adminApi";
 import { Archive, Download, Plus, Search, Trash2 } from "lucide-react";
 
-export function AdminRecordsPage({ type, eyebrow, title, description, canCreate = true, readOnly = false, autoRefreshMs }: {
+export function AdminRecordsPage({ type, eyebrow, title, description, canCreate = true, readOnly = false, autoRefreshMs = 10000 }: {
   type: string; eyebrow: string; title: string; description: string; canCreate?: boolean; readOnly?: boolean; autoRefreshMs?: number;
 }) {
   const [records, setRecords] = useState<AdminRecord[]>([]);
@@ -15,6 +15,7 @@ export function AdminRecordsPage({ type, eyebrow, title, description, canCreate 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const [reloadToken, setReloadToken] = useState(0);
 
   useEffect(() => {
     let active = true;
@@ -24,18 +25,25 @@ export function AdminRecordsPage({ type, eyebrow, title, description, canCreate 
       const controller = new AbortController();
       currentController = controller;
       getAdminRecords(type, search, controller.signal)
-        .then((items) => { if (active) setRecords(items.filter((item) => item.status !== "ARCHIVED")); })
+        .then((items) => {
+          if (active && !controller.signal.aborted) {
+            setRecords(items.filter((item) => item.status !== "ARCHIVED"));
+            setError("");
+          }
+        })
         .catch((cause) => {
           if (active && !controller.signal.aborted) setError(cause instanceof Error ? cause.message : "데이터를 불러오지 못했습니다.");
         })
         .finally(() => {
-          if (active) setLoading(false);
+          if (active && !controller.signal.aborted) setLoading(false);
         });
     };
     load();
+    const eventController = new AbortController();
+    void watchAdminRecordEvents(type, load, eventController.signal);
     const interval = autoRefreshMs ? window.setInterval(load, autoRefreshMs) : undefined;
-    return () => { active = false; currentController?.abort(); if (interval) window.clearInterval(interval); };
-  }, [autoRefreshMs, search, type]);
+    return () => { active = false; currentController?.abort(); eventController.abort(); if (interval) window.clearInterval(interval); };
+  }, [autoRefreshMs, reloadToken, search, type]);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -123,7 +131,7 @@ export function AdminRecordsPage({ type, eyebrow, title, description, canCreate 
   return (
     <div>
       <PageHeader eyebrow={eyebrow} title={title} description={description} />
-      {error && <p role="alert" className="mb-4 rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700">{error}</p>}
+      {error && <div role="alert" className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700"><span>{error}</span><button type="button" onClick={() => { setLoading(true); setError(""); setReloadToken((value) => value + 1); }} className="rounded-lg border border-rose-200 bg-white px-3 py-1.5 text-xs font-semibold hover:bg-rose-100">다시 불러오기</button></div>}
 
       {canCreate && !readOnly && <form onSubmit={submit} className="mb-5 grid gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
         <input value={newTitle} onChange={(event) => setNewTitle(event.target.value)} required maxLength={250} placeholder="제목" className="rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-rose-400" />
@@ -155,7 +163,7 @@ export function AdminRecordsPage({ type, eyebrow, title, description, canCreate 
                 {(record.recordType !== "USER_DATA_REQUEST" || record.status === "COMPLETED") && <button type="button" onClick={() => void archive(record)} title="보관" className="rounded-lg border border-slate-200 p-2 text-slate-500 hover:bg-slate-50"><Archive size={14} /></button>}
               </div>}
             </article>
-          )) : <p className="p-8 text-center text-sm text-slate-400">저장된 데이터가 없습니다.</p>}
+          )) : <p className="p-8 text-center text-sm text-slate-400">{error ? "목록을 불러오지 못했습니다." : "저장된 데이터가 없습니다."}</p>}
         </div>
       </div>
     </div>

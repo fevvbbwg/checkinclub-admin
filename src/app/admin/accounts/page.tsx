@@ -2,7 +2,7 @@
 
 import { type FormEvent, useEffect, useState } from "react";
 import { PageHeader } from "@/components/admin-shell";
-import { createAdminUser, getAdminUsers, type AdminUser } from "@/services/adminApi";
+import { createAdminUser, getAdminUsers, watchAdminRecordEvents, type AdminUser } from "@/services/adminApi";
 
 const emptyForm = { username: "", email: "", nickname: "", password: "" };
 
@@ -14,11 +14,26 @@ export default function AdminAccountsPage() {
   const [error, setError] = useState("");
 
   useEffect(() => {
-    const controller = new AbortController();
-    getAdminUsers("", 0, 100, controller.signal).then((page) => setAdmins(page.content.filter((user) => user.role === "ROLE_ADMIN"))).catch((cause) => {
-      if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : "관리자 목록을 불러오지 못했습니다.");
-    }).finally(() => { if (!controller.signal.aborted) setLoading(false); });
-    return () => controller.abort();
+    let active = true;
+    let controller: AbortController | undefined;
+    const load = () => {
+      controller?.abort();
+      controller = new AbortController();
+      const request = controller;
+      getAdminUsers("", 0, 100, request.signal).then((page) => {
+        if (active && !request.signal.aborted) {
+          setAdmins(page.content.filter((user) => user.role === "ROLE_ADMIN"));
+          setError("");
+        }
+      }).catch((cause) => {
+        if (active && !request.signal.aborted) setError(cause instanceof Error ? cause.message : "관리자 목록을 불러오지 못했습니다.");
+      }).finally(() => { if (active && !request.signal.aborted) setLoading(false); });
+    };
+    load();
+    const events = new AbortController();
+    void watchAdminRecordEvents("USER_ACTIVITY", load, events.signal);
+    const interval = window.setInterval(load, 10000);
+    return () => { active = false; controller?.abort(); events.abort(); window.clearInterval(interval); };
   }, []);
 
   async function submit(event: FormEvent<HTMLFormElement>) {

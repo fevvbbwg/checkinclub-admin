@@ -2,7 +2,7 @@
 
 import { type ReactNode, useCallback, useEffect, useState } from "react";
 import { PageHeader } from "@/components/admin-shell";
-import { getAdminSystemStatus, type AdminSystemStatus } from "@/services/adminApi";
+import { getAdminSystemStatus, watchAdminRecordEvents, type AdminSystemStatus } from "@/services/adminApi";
 import { Cpu, RefreshCw, Server } from "lucide-react";
 
 export default function SystemStatusPage() {
@@ -23,16 +23,26 @@ export default function SystemStatusPage() {
   }, []);
 
   useEffect(() => {
-    const controller = new AbortController();
-    getAdminSystemStatus(controller.signal)
-      .then(setStatus)
-      .catch((cause) => {
-        if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : "시스템 상태를 불러오지 못했습니다.");
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setLoading(false);
-      });
-    return () => controller.abort();
+    let active = true;
+    let controller: AbortController | undefined;
+    const load = () => {
+      controller?.abort();
+      controller = new AbortController();
+      const request = controller;
+      getAdminSystemStatus(request.signal)
+        .then((value) => { if (active && !request.signal.aborted) { setStatus(value); setError(""); } })
+        .catch((cause) => {
+          if (active && !request.signal.aborted) setError(cause instanceof Error ? cause.message : "시스템 상태를 불러오지 못했습니다.");
+        })
+        .finally(() => { if (active && !request.signal.aborted) setLoading(false); });
+    };
+    load();
+    const events = new AbortController();
+    void watchAdminRecordEvents("ALL", load, events.signal);
+    const interval = window.setInterval(() => {
+      if (document.visibilityState === "visible") load();
+    }, 5000);
+    return () => { active = false; controller?.abort(); events.abort(); window.clearInterval(interval); };
   }, []);
 
   return (

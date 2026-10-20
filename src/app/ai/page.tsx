@@ -2,7 +2,7 @@
 
 import { type ReactNode, useEffect, useState } from "react";
 import { PageHeader } from "@/components/admin-shell";
-import { getAdminAiStatus, type AdminAiStatus } from "@/services/adminApi";
+import { getAdminAiStatus, watchAdminRecordEvents, type AdminAiStatus } from "@/services/adminApi";
 import { Brain, Zap } from "lucide-react";
 
 export default function AiMonitoringPage() {
@@ -23,8 +23,10 @@ export default function AiMonitoringPage() {
         .finally(() => { if (active) setLoading(false); });
     };
     load();
+    const activityController = new AbortController();
+    void watchAdminRecordEvents("USER_ACTIVITY", load, activityController.signal);
     const interval = window.setInterval(load, 10000);
-    return () => { active = false; controller?.abort(); window.clearInterval(interval); };
+    return () => { active = false; controller?.abort(); activityController.abort(); window.clearInterval(interval); };
   }, []);
 
   return (

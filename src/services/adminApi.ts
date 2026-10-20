@@ -1,4 +1,4 @@
-import { fetchApi } from "@/lib/api-client";
+import { API_BASE_URL, fetchApi } from "@/lib/api-client";
 
 // 대시보드 요약 응답 타입 정의
 export interface DashboardSummaryResponse {
@@ -270,6 +270,75 @@ export async function getAdminRecords(type: string, search = "", signal?: AbortS
   }
 
   return records;
+}
+
+export async function watchAdminRecordEvents(_type: string, onChange: () => void, signal: AbortSignal) {
+  let retryDelay = 1000;
+  let refreshTimer: number | undefined;
+  const scheduleRefresh = () => {
+    if (refreshTimer !== undefined) return;
+    refreshTimer = window.setTimeout(() => {
+      refreshTimer = undefined;
+      if (!signal.aborted) onChange();
+    }, 80);
+  };
+  signal.addEventListener("abort", () => window.clearTimeout(refreshTimer), { once: true });
+
+  while (!signal.aborted) {
+    try {
+      const token = localStorage.getItem("accessToken");
+      // Every admin view must refresh when any persisted app or admin action changes its data.
+      const params = new URLSearchParams({ type: "ALL" });
+      const response = await fetch(`${API_BASE_URL}/api/admin/records/events?${params}`, {
+        headers: {
+          Accept: "text/event-stream",
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        cache: "no-store",
+        signal,
+      });
+
+      if (response.status === 401) {
+        localStorage.removeItem("accessToken");
+        if (window.location.pathname !== "/login") window.location.assign("/login");
+        return;
+      }
+      if (!response.ok || !response.body) throw new Error(`실시간 연결 오류: ${response.status}`);
+
+      retryDelay = 1000;
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+
+      while (!signal.aborted) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const events = buffer.split(/\r?\n\r?\n/);
+        buffer = events.pop() ?? "";
+
+        for (const event of events) {
+          if (/^event:\s*record-changed\s*$/m.test(event)) scheduleRefresh();
+        }
+      }
+    } catch {
+      if (signal.aborted) return;
+    }
+
+    if (signal.aborted) return;
+    await new Promise<void>((resolve) => {
+      const onAbort = () => {
+        window.clearTimeout(timeout);
+        resolve();
+      };
+      const timeout = window.setTimeout(() => {
+        signal.removeEventListener("abort", onAbort);
+        resolve();
+      }, retryDelay);
+      signal.addEventListener("abort", onAbort, { once: true });
+    });
+    retryDelay = Math.min(retryDelay * 2, 10000);
+  }
 }
 
 export async function createAdminRecord(input: AdminRecordInput & { type: string }) {

@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { PageHeader } from "@/components/admin-shell";
-import { deleteAdminCrew, getAdminCrews, type AdminCrew } from "@/services/adminApi";
+import { deleteAdminCrew, getAdminCrews, watchAdminRecordEvents, type AdminCrew } from "@/services/adminApi";
 import { Search, Trash2 } from "lucide-react";
 
 export default function InactiveCrewsPage() {
@@ -25,8 +25,10 @@ export default function InactiveCrewsPage() {
         .finally(() => { if (active) setLoading(false); });
     };
     load();
+    const activityController = new AbortController();
+    void watchAdminRecordEvents("USER_ACTIVITY", load, activityController.signal);
     const interval = window.setInterval(load, 10000);
-    return () => { active = false; controller?.abort(); window.clearInterval(interval); };
+    return () => { active = false; controller?.abort(); activityController.abort(); window.clearInterval(interval); };
   }, []);
 
   const inactive = useMemo(() => {

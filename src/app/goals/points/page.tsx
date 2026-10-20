@@ -2,7 +2,7 @@
 
 import { type FormEvent, useEffect, useMemo, useState } from "react";
 import { PageHeader } from "@/components/admin-shell";
-import { adjustAdminUserRewards, getAdminUsers, type AdminUser } from "@/services/adminApi";
+import { adjustAdminUserRewards, getAdminUsers, watchAdminRecordEvents, type AdminUser } from "@/services/adminApi";
 import { Search, SlidersHorizontal } from "lucide-react";
 
 export default function PointAdjustmentPage() {
@@ -30,8 +30,10 @@ export default function PointAdjustmentPage() {
       }).finally(() => { if (active) setLoading(false); });
     };
     load();
+    const activityController = new AbortController();
+    void watchAdminRecordEvents("USER_ACTIVITY", load, activityController.signal);
     const interval = window.setInterval(load, 10000);
-    return () => { active = false; controller?.abort(); window.clearInterval(interval); };
+    return () => { active = false; controller?.abort(); activityController.abort(); window.clearInterval(interval); };
   }, []);
 
   const visible = useMemo(() => {
