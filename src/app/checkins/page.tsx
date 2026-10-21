@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { PageHeader } from "@/components/admin-shell";
 import { deleteAdminCheckin, getAdminCheckins, watchAdminRecordEvents, type AdminCheckIn } from "@/services/adminApi";
 import { Heart, MessageSquare, Search, Trash2 } from "lucide-react";
@@ -84,6 +85,7 @@ export default function CheckinsPage() {
                 <h2 className="font-bold text-slate-900">{item.nickname || "알 수 없는 회원"}</h2>
                 <p className="mt-1 text-xs text-slate-400">회원 #{item.userId ?? "—"} · 체크인 #{item.checkInId} · {item.checkinTime?.replace("T", " ").slice(0, 16) ?? item.checkinDate ?? "날짜 미상"}</p>
                 <p className="mt-2 text-xs text-slate-500">{item.goalTitle || "목표 미지정"}{item.actionTitle ? ` · ${item.actionTitle}` : ""}</p>
+                <Link href={`/checkins/${item.checkInId}`} className="mt-2 inline-flex text-xs font-semibold text-blue-700 hover:text-blue-900">체크인 상세 보기 →</Link>
               </div>
               <div className="flex items-center gap-3">
                 <span className="rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-bold text-slate-600">{statusLabel(item.status)}</span>

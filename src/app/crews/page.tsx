@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { PageHeader } from "@/components/admin-shell";
 import { deleteAdminCrew, getAdminCrews, watchAdminRecordEvents, type AdminCrew } from "@/services/adminApi";
 import { FolderKanban, Search, Trash2, Users, X } from "lucide-react";
@@ -107,9 +108,12 @@ export default function CrewsPage() {
                 <div className="flex justify-between"><dt className="text-slate-400">참여 인원</dt><dd>{selectedCrew.currentMembersCount} / {selectedCrew.maxMembers}명</dd></div>
               </dl>
             </div>
-            <button disabled={deleting} onClick={() => void handleDelete(selectedCrew)} className="flex items-center justify-center gap-2 rounded-xl bg-rose-600 py-3 text-sm font-bold text-white hover:bg-rose-700 disabled:opacity-60">
-              <Trash2 size={16} />{deleting ? "삭제 중..." : "크루 삭제"}
-            </button>
+            <div className="grid gap-2">
+              <Link href={`/crews/${selectedCrew.crewId}`} className="flex items-center justify-center rounded-xl border border-slate-200 py-3 text-sm font-bold text-slate-700 hover:bg-slate-50">참여·활동 기록 보기</Link>
+              <button disabled={deleting} onClick={() => void handleDelete(selectedCrew)} className="flex items-center justify-center gap-2 rounded-xl bg-rose-600 py-3 text-sm font-bold text-white hover:bg-rose-700 disabled:opacity-60">
+                <Trash2 size={16} />{deleting ? "삭제 중..." : "크루 삭제"}
+              </button>
+            </div>
           </section>
         </div>
       )}

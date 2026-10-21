@@ -46,11 +46,76 @@ export interface AdminCrew {
     createdAt: string | null;
 }
 
+export interface AdminCrewMembership {
+  crewId: number;
+  crewName: string;
+  description: string | null;
+  crewGoal: string | null;
+  trackTheme: string | null;
+  progress: string | null;
+  currentMembersCount: number;
+  maxMembers: number;
+  role: string | null;
+  isLeader: boolean;
+  status: string;
+  startDate: string | null;
+  recruitEndDate: string | null;
+}
+
+export interface AdminCrewDetail {
+  crewId: number;
+  name: string;
+  description: string | null;
+  status: string;
+  coverImageUrl: string | null;
+  crewType: string | null;
+  trackTheme: string | null;
+  isPublic: boolean | null;
+  maxMembers: number | null;
+  currentMembersCount: number | null;
+  startDate: string | null;
+  endDate: string | null;
+  createdAt: string | null;
+  members: { id: number; name: string; progress: number; isMe: boolean }[];
+}
+
+export interface AdminCrewMember {
+  userId: number;
+  username: string;
+  nickname: string;
+  profileImageUrl: string | null;
+  role: string;
+  joinedAt: string | null;
+  courseActions: { title: string; milestoneName: string | null; sequenceOrder: number; completed: boolean; kind: string }[];
+}
+
+export interface AdminCrewNotice {
+  noticeId: number;
+  title: string;
+  content: string;
+  isPinned: boolean;
+  authorId: number;
+  authorNickname: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AdminCrewFeed {
+  feedId: number;
+  feedType: string;
+  username: string;
+  raceMessage: string;
+  likesCount: number;
+  commentsCount: number;
+  isPinned: boolean;
+}
+
 export interface AdminCheckIn {
     checkInId: number;
     userId: number | null;
     nickname: string | null;
     goalTitle: string | null;
+    crewId?: number | null;
     actionTitle: string | null;
     checkinDate: string | null;
     checkinTime: string | null;
@@ -144,6 +209,36 @@ export async function getAdminUsers(search = "", page = 0, size = 100, signal?: 
     return response.data;
 }
 
+export async function getAdminUserDetail(userId: number, signal?: AbortSignal) {
+  const response = await fetchApi<{ data: AdminUser }>(`/api/admin/users/${userId}`, { signal });
+  return response.data;
+}
+
+export async function getAdminUserCrews(userId: number, signal?: AbortSignal) {
+  const response = await fetchApi<{ data: AdminCrewMembership[] }>(`/api/admin/users/${userId}/crews`, { signal });
+  return response.data;
+}
+
+export async function getAdminUserCheckins(userId: number, page = 0, size = 20, signal?: AbortSignal) {
+  const response = await fetchApi<{ data: ApiPage<AdminCheckIn> }>(`/api/admin/checkins/users/${userId}?page=${page}&size=${size}`, { signal });
+  return response.data;
+}
+
+export async function getAdminCrewCheckins(crewId: number, page = 0, size = 20, signal?: AbortSignal) {
+  const response = await fetchApi<{ data: ApiPage<AdminCheckIn> }>(`/api/admin/checkins/crews/${crewId}?page=${page}&size=${size}`, { signal });
+  return response.data;
+}
+
+export async function getAdminCheckinDetail(checkInId: number, signal?: AbortSignal) {
+  const response = await fetchApi<{ data: AdminCheckIn }>(`/api/admin/checkins/${checkInId}`, { signal });
+  return response.data;
+}
+
+export async function getAdminUserGoalHistory(userId: number, signal?: AbortSignal) {
+  const response = await fetchApi<{ data: { histories: { originalGoalId: number; goalTitle: string; bestMedal: string | null; attempts: { goalId: number; attemptNumber: number; medal: string | null; checkInRate: number | null; startDate: string | null; targetDate: string | null; completionRate: number | null }[] }[] } }>(`/users/${userId}/goals/history`, { signal });
+  return response.data;
+}
+
 export async function deleteAdminUser(userId: number) {
     return fetchApi<{ data: null }>(`/api/admin/users/${userId}`, { method: "DELETE" });
 }
@@ -187,6 +282,26 @@ export async function getAdminCrews(search = "", page = 0, size = 100, signal?: 
         { signal },
     );
     return response.data;
+}
+
+export async function getAdminCrewDetails(crewId: number, signal?: AbortSignal) {
+  const response = await fetchApi<{ data: AdminCrewDetail }>(`/api/admin/crews/${crewId}/details`, { signal });
+  return response.data;
+}
+
+export async function getAdminCrewMembers(crewId: number, signal?: AbortSignal) {
+  const response = await fetchApi<{ data: AdminCrewMember[] }>(`/api/admin/crews/${crewId}/members`, { signal });
+  return response.data;
+}
+
+export async function getAdminCrewNotices(crewId: number, signal?: AbortSignal) {
+  const response = await fetchApi<{ data: AdminCrewNotice[] }>(`/api/admin/crews/${crewId}/notices`, { signal });
+  return response.data;
+}
+
+export async function getAdminCrewFeeds(crewId: number, page = 0, size = 20, signal?: AbortSignal) {
+  const response = await fetchApi<ApiPage<AdminCrewFeed>>(`/api/crew/${crewId}/feeds?page=${page}&size=${size}`, { signal });
+  return response;
 }
 
 export async function deleteAdminCrew(crewId: number) {

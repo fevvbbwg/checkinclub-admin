@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { PageHeader } from "@/components/admin-shell";
 import { deleteAdminUser, getAdminUsers, updateAdminUserStatus, watchAdminRecordEvents, type AdminUser } from "@/services/adminApi";
 import { Search, Shield, Trash2, X, Ban, RotateCcw } from "lucide-react";
@@ -155,6 +156,7 @@ export default function UsersPage() {
               </dl>
             </div>
             <div className="grid gap-2">
+              <Link href={`/users/${selectedUser.id}`} className="flex items-center justify-center rounded-xl border border-slate-200 py-3 text-sm font-bold text-slate-700 hover:bg-slate-50">활동·요청 기록 보기</Link>
               {selectedUser.role !== "ROLE_ADMIN" && <button disabled={updatingStatus} onClick={() => void handleStatus(selectedUser, selectedUser.status === "SUSPENDED" ? "ACTIVE" : "SUSPENDED")} className="flex items-center justify-center gap-2 rounded-xl border border-slate-200 py-3 text-sm font-bold text-slate-700 disabled:opacity-60">
                 {selectedUser.status === "SUSPENDED" ? <RotateCcw size={16} /> : <Ban size={16} />}{selectedUser.status === "SUSPENDED" ? "회원 복구" : "회원 정지"}
               </button>}

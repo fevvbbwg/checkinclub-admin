@@ -94,7 +94,7 @@ export function ReportSlaPage() {
       </div>
 
       <p className="mb-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs leading-5 text-amber-900">
-        처리 기준은 신고 등록 후 24시간으로 표시합니다. 사용자 앱에서 접수된 신고는 <a className="font-semibold underline" href="/reports">신고 관리 목록</a>에서 확인할 수 있습니다.
+        처리 기준은 신고 등록 후 24시간으로 표시합니다. 신고와 회원 요청을 함께 관리하려면 <a className="font-semibold underline" href="/inbox">통합 처리함</a>을 이용하세요.
       </p>
 
       <div className="mb-4 flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5">
@@ -136,7 +136,7 @@ export function ReportSlaPage() {
             );
           }) : <div className="p-9 text-center">
             <p className="text-sm font-medium text-slate-700">{records.length ? "검색 조건에 맞는 신고가 없습니다." : "접수된 신고가 없습니다."}</p>
-            {!records.length && <p className="mt-2 text-xs leading-5 text-slate-500">모바일 앱에서 신고를 접수하면 이 목록에 표시됩니다. 관리자 화면에서 등록하려면 <a className="font-semibold text-slate-800 underline" href="/reports">신고 관리 목록</a>으로 이동하세요.</p>}
+            {!records.length && <p className="mt-2 text-xs leading-5 text-slate-500">모바일 앱에서 신고를 접수하면 통합 처리함에 표시됩니다. <a className="font-semibold text-slate-800 underline" href="/inbox">통합 처리함으로 이동</a></p>}
           </div>}
         </div>
       </div>

@@ -2,15 +2,19 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import { Activity, ArrowRight, CalendarDays, CheckCircle2, Flag, Users } from "lucide-react";
+import { Activity, ArrowRight, BellRing, CalendarDays, CheckCircle2, CircleAlert, Clock3, Flag, Users } from "lucide-react";
 import { PageHeader } from "@/components/admin-shell";
 import {
   getAdminCheckins,
+  getAdminRecords,
   getAdminStatsSummary,
+  getAdminSystemStatus,
   getDashboardSummary,
   watchAdminRecordEvents,
   type AdminCheckIn,
   type AdminStatsSummary,
+  type AdminRecord,
+  type AdminSystemStatus,
   type DashboardSummaryResponse,
 } from "@/services/adminApi";
 
@@ -31,16 +35,30 @@ function statusLabel(status: string | null) {
   return status ?? "상태 없음";
 }
 
-export default function DashboardPage() {
-  const [summary, setSummary] = useState<DashboardSummaryResponse | null>(null);
-  const [stats, setStats] = useState<AdminStatsSummary | null>(null);
-  const [checkins, setCheckins] = useState<AdminCheckIn[]>([]);
-  const [loading, setLoading] = useState(true);
+export default function DashboardPage({ preview = false }: { preview?: boolean }) {
+  const previewTime = (hoursAgo: number) => new Date(Date.now() - hoursAgo * 60 * 60 * 1000).toISOString();
+  const [summary, setSummary] = useState<DashboardSummaryResponse | null>(preview ? { totalUsers: 1284, todayCheckins: 142, activeCrews: 36, systemLoad: 42 } : null);
+  const [stats, setStats] = useState<AdminStatsSummary | null>(preview ? { totalUsers: 1284, totalCheckins: 8421, todayCheckins: 142, activeCrews: 36, totalGoals: 512, activeGoals: 128, totalReports: 18, openReports: 3, totalPushRequests: 9 } : null);
+  const [checkins, setCheckins] = useState<AdminCheckIn[]>(preview ? [
+    { checkInId: 901, userId: 42, nickname: "민지", goalTitle: "매일 5km 달리기", actionTitle: "아침 러닝", checkinDate: previewTime(1), checkinTime: previewTime(1), note: null, proofImageUrl: null, status: "VERIFIED", likeCount: 8, commentCount: 2 },
+    { checkInId: 900, userId: 17, nickname: "도윤", goalTitle: "하루 30분 독서", actionTitle: "체크인", checkinDate: previewTime(2), checkinTime: previewTime(2), note: null, proofImageUrl: null, status: "PENDING", likeCount: 3, commentCount: 0 },
+  ] : []);
+  const [reports, setReports] = useState<AdminRecord[]>(preview ? [
+    { id: 31, recordType: "REPORT", title: "체크인 게시물 신고 · 민지", content: "부적절한 게시물 신고", status: "OPEN", priority: "HIGH", assignee: null, relatedId: 901, actorName: "member42", metadata: null, createdAt: previewTime(28), updatedAt: previewTime(28) },
+    { id: 30, recordType: "REPORT", title: "댓글 신고 · 도윤", content: "반복 댓글 신고", status: "IN_PROGRESS", priority: "NORMAL", assignee: "관리자", relatedId: 900, actorName: "member17", metadata: null, createdAt: previewTime(3), updatedAt: previewTime(2) },
+  ] : []);
+  const [requests, setRequests] = useState<AdminRecord[]>(preview ? [
+    { id: 29, recordType: "USER_DATA_REQUEST", title: "DELETE 요청 · user42", content: "계정 탈퇴 요청", status: "OPEN", priority: "NORMAL", assignee: null, relatedId: 42, actorName: "user42", metadata: null, createdAt: previewTime(1), updatedAt: previewTime(1) },
+  ] : []);
+  const [system, setSystem] = useState<AdminSystemStatus | null>(preview ? { cpuUsage: 42, memoryUsage: 61, uptime: "12일 4시간 20분", tasks: null } : null);
+  const [operationsError, setOperationsError] = useState(false);
+  const [loading, setLoading] = useState(!preview);
   const [error, setError] = useState<string | null>(null);
   const [statsError, setStatsError] = useState(false);
   const [checkinsError, setCheckinsError] = useState(false);
 
   useEffect(() => {
+    if (preview) return;
     let active = true;
     let controller: AbortController | undefined;
     const load = () => {
@@ -51,8 +69,11 @@ export default function DashboardPage() {
         getDashboardSummary({ signal: requestController.signal }),
         getAdminStatsSummary(requestController.signal),
         getAdminCheckins("ALL", 0, 100, requestController.signal),
+        getAdminRecords("REPORT", "", requestController.signal),
+        getAdminRecords("USER_DATA_REQUEST", "", requestController.signal),
+        getAdminSystemStatus(requestController.signal),
       ])
-        .then(([dashboardResult, statsResult, checkinsResult]) => {
+        .then(([dashboardResult, statsResult, checkinsResult, reportsResult, requestsResult, systemResult]) => {
           if (!active || requestController.signal.aborted) return;
           if (dashboardResult.status === "fulfilled") {
             setSummary(dashboardResult.value);
@@ -75,6 +96,17 @@ export default function DashboardPage() {
             setCheckins([]);
             setCheckinsError(true);
           }
+          if (reportsResult.status === "fulfilled" && requestsResult.status === "fulfilled") {
+            setReports(reportsResult.value);
+            setRequests(requestsResult.value);
+            setOperationsError(false);
+          } else {
+            setReports([]);
+            setRequests([]);
+            setOperationsError(true);
+          }
+          if (systemResult.status === "fulfilled") setSystem(systemResult.value);
+          else setSystem(null);
         })
         .finally(() => { if (active && !requestController.signal.aborted) setLoading(false); });
     };
@@ -83,7 +115,7 @@ export default function DashboardPage() {
     void watchAdminRecordEvents("USER_ACTIVITY", load, activityController.signal);
     const interval = window.setInterval(load, 10000);
     return () => { active = false; controller?.abort(); activityController.abort(); window.clearInterval(interval); };
-  }, []);
+  }, [preview]);
 
   const week = useMemo(() => {
     const today = new Date();
@@ -100,6 +132,16 @@ export default function DashboardPage() {
   }, [checkins]);
   const maxWeekCount = Math.max(1, ...week.map(({ count }) => count));
 
+  const actionable = [...reports, ...requests]
+    .filter((record) => !["RESOLVED", "COMPLETED", "FULFILLED", "CLOSED", "ARCHIVED", "DONE"].includes(record.status.toUpperCase()))
+    .sort((a, b) => new Date(a.createdAt ?? 0).getTime() - new Date(b.createdAt ?? 0).getTime());
+  const overdueReportCount = actionable.filter((record) => record.recordType === "REPORT" && record.createdAt && Date.now() - new Date(record.createdAt).getTime() > 24 * 60 * 60 * 1000).length;
+  const systemWarnings = [
+    ...(system?.cpuUsage != null && system.cpuUsage > 80 ? [`CPU 사용률 ${system.cpuUsage}%`] : []),
+    ...(system?.memoryUsage != null && system.memoryUsage > 85 ? [`메모리 사용률 ${system.memoryUsage}%`] : []),
+    ...(system?.tasks ?? []).filter((task) => !["OK", "SUCCESS", "HEALTHY", "COMPLETED"].includes(task.status.toUpperCase())).map((task) => `${task.name}: ${task.status}`),
+  ];
+
   const kpis = [
     { label: "전체 회원", value: summary?.totalUsers, suffix: "명", hint: "누적 가입", icon: Users, tone: "blue" },
     { label: "오늘 체크인", value: summary?.todayCheckins, suffix: "건", hint: "오늘 기준", icon: CheckCircle2, tone: "emerald" },
@@ -110,14 +152,40 @@ export default function DashboardPage() {
   const quickLinks = [
     { href: "/users", title: "회원 관리", detail: "회원 상태와 계정 확인", icon: Users },
     { href: "/checkins", title: "체크인 검수", detail: "최근 인증 활동 확인", icon: CheckCircle2 },
-    { href: "/reports", title: "신고 처리", detail: "접수된 신고 검토", icon: Flag },
+    { href: "/inbox", title: "통합 처리함", detail: "신고와 회원 요청 확인", icon: Flag },
     { href: "/stats/checkins", title: "체크인 통계", detail: "누적·오늘 집계 보기", icon: CalendarDays },
   ];
 
   return (
     <div className="space-y-6">
-      <PageHeader eyebrow="OVERVIEW & REAL-TIME METRICS" title="대시보드 Overview" description="회원, 체크인, 크루 운영 현황을 한눈에 확인합니다." />
+      <PageHeader eyebrow="운영 현황" title="오늘의 운영" description="먼저 처리할 일과 주의가 필요한 상태를 확인하세요." />
       {error && <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm font-semibold text-rose-700">{error}</div>}
+
+      <section aria-label="관리자 확인 알림" aria-live="polite" className="overflow-hidden rounded-2xl border border-rose-200 bg-white shadow-sm">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-4 sm:px-6">
+          <div className="flex items-center gap-3"><span className="rounded-xl bg-rose-50 p-2.5 text-rose-600"><BellRing size={19}/></span><div><h2 className="text-base font-bold text-slate-900">관리자 확인 알림</h2><p className="mt-1 text-xs text-slate-500">신고와 탈퇴·데이터 요청을 접수 순서로 표시합니다.</p></div></div>
+          <div className="flex items-center gap-3"><span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-emerald-700"><span className="size-1.5 rounded-full bg-emerald-500"/>실시간 갱신</span><Link href="/inbox" className="inline-flex items-center gap-1 text-xs font-bold text-rose-600">처리함 열기 <ArrowRight size={14} /></Link></div>
+        </div>
+        <div className="grid gap-3 border-b border-slate-100 px-5 py-4 sm:grid-cols-3 sm:px-6">
+          <Link href="/inbox" className="flex items-center gap-3 rounded-xl bg-rose-50 p-3 hover:bg-rose-100"><CircleAlert size={18} className="text-rose-600"/><span className="flex-1 text-sm font-semibold text-slate-700">미처리 신고</span><strong className="text-lg text-rose-700">{loading ? "—" : actionable.filter((item) => item.recordType === "REPORT").length}</strong></Link>
+          <Link href="/inbox" className="flex items-center gap-3 rounded-xl bg-amber-50 p-3 hover:bg-amber-100"><Users size={18} className="text-amber-600"/><span className="flex-1 text-sm font-semibold text-slate-700">회원 요청</span><strong className="text-lg text-amber-700">{loading ? "—" : actionable.filter((item) => item.recordType === "USER_DATA_REQUEST").length}</strong></Link>
+          <Link href="/inbox" className="flex items-center gap-3 rounded-xl bg-slate-50 p-3 hover:bg-slate-100"><Clock3 size={18} className="text-slate-600"/><span className="flex-1 text-sm font-semibold text-slate-700">24시간 초과 신고</span><strong className="text-lg text-slate-800">{loading ? "—" : overdueReportCount}</strong></Link>
+        </div>
+        {operationsError ? <p role="alert" className="px-6 py-5 text-sm text-rose-600">신고·회원 요청 현황을 불러오지 못했습니다.</p> : actionable.length ? <div className="divide-y divide-slate-100">
+          {actionable.slice(0, 5).map((item) => <Link key={`${item.recordType}-${item.id}`} href="/inbox" className="flex items-center gap-3 px-5 py-3 hover:bg-slate-50 sm:px-6">
+            <span className={`rounded-full px-2 py-1 text-[10px] font-bold ${item.recordType === "REPORT" ? "bg-rose-100 text-rose-700" : "bg-amber-100 text-amber-800"}`}>{item.recordType === "REPORT" ? "신고" : "회원 요청"}</span>
+            <span className="min-w-0 flex-1 truncate text-sm font-semibold text-slate-800">{item.title}</span>
+            <span className="hidden text-xs text-slate-500 sm:block">{item.status === "IN_PROGRESS" ? "확인 중" : "접수"}</span>
+            <span className="shrink-0 text-xs text-slate-400">{shortDate(item.createdAt)}</span>
+          </Link>)}
+        </div> : !loading ? <p className="px-6 py-6 text-center text-sm text-slate-500">현재 처리 대기 중인 신고나 회원 요청이 없습니다.</p> : <p className="px-6 py-6 text-center text-sm text-slate-400">처리 현황을 불러오는 중...</p>}
+      </section>
+
+      {(systemWarnings.length > 0 || !system) && <section aria-label="서비스 주의 상태" className={`flex flex-wrap items-center gap-3 rounded-xl border p-4 ${systemWarnings.length ? "border-amber-200 bg-amber-50" : "border-slate-200 bg-slate-50"}`}>
+        <Activity size={18} className={systemWarnings.length ? "text-amber-700" : "text-slate-500"}/>
+        <div className="min-w-0 flex-1"><p className="text-sm font-bold text-slate-800">{systemWarnings.length ? "확인이 필요한 서비스 상태" : "시스템 상태 데이터 없음"}</p><p className="mt-1 text-xs text-slate-600">{systemWarnings.length ? systemWarnings.join(" · ") : "시스템 상태를 확인할 수 없습니다."}</p></div>
+        <Link href="/system" className="text-xs font-bold text-slate-700">시스템 상태 <ArrowRight size={13} className="inline"/></Link>
+      </section>}
 
       <section aria-label="핵심 서비스 지표" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {kpis.map(({ label, value, suffix, hint, icon: Icon, tone }) => (

@@ -8,12 +8,12 @@ import {
   ChevronRight,
   CarFront,
   FileSpreadsheet,
-  Flag,
   FolderKanban,
   LayoutDashboard,
   LogOut,
   Megaphone,
   Menu,
+  Inbox,
   Settings,
   ShieldCheck,
   Trophy,
@@ -39,7 +39,12 @@ const menuList: MenuItem[] = [
     href: "/dashboard",
   },
   {
-    label: "2. 권한 & 인증",
+    label: "2. 통합 처리함",
+    icon: Inbox,
+    href: "/inbox",
+  },
+  {
+    label: "3. 권한 & 인증",
     icon: Users,
     subItems: [
       { label: "관리자 계정 & 역할", href: "/admin/accounts" },
@@ -48,21 +53,12 @@ const menuList: MenuItem[] = [
     ],
   },
   {
-    label: "3. 회원 관리",
+    label: "4. 회원 관리",
     icon: Users,
     subItems: [
       { label: "전체 회원 조회", href: "/users" },
       { label: "제재 & 정지 회원", href: "/users/suspended" },
-      { label: "데이터 내보내기/삭제", href: "/users/requests" },
       { label: "앱 사용자 활동", href: "/users/activity" },
-    ],
-  },
-  {
-    label: "4. 신고 & 검수",
-    icon: Flag,
-    subItems: [
-      { label: "신고 관리 목록", href: "/reports" },
-      { label: "SLA & 담당자 배정", href: "/reports/sla" },
     ],
   },
   {
@@ -150,7 +146,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
   const authenticated = useSyncExternalStore(subscribeToAuth, getAuthSnapshot, getServerAuthSnapshot);
 
   useEffect(() => {
-    if (authReady && pathname !== "/login" && !authenticated) {
+    if (authReady && pathname !== "/login" && pathname !== "/dashboard-preview" && !authenticated) {
       router.replace("/login");
     }
   }, [authReady, authenticated, pathname, router]);
