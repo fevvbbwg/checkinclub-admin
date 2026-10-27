@@ -126,11 +126,24 @@ export interface AdminCheckIn {
     commentCount: number;
 }
 
+export interface AdminCheckInComment {
+  commentId: number;
+  checkInId: number;
+  userId: number;
+  nickname: string;
+  profileImageUrl: string | null;
+  content: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface AdminSystemStatus {
     cpuUsage: number | null;
     memoryUsage: number | null;
     uptime: string;
     tasks: { name: string; status: string; lastRun: string }[] | null;
+    databaseStatus?: "UP" | "DOWN";
+    sampledAt?: string;
 }
 
 export interface AdminAiStatus {
@@ -166,6 +179,7 @@ export interface AdminRecord {
   metadata: string | null;
   createdAt: string | null;
   updatedAt: string | null;
+  resolutionAt?: string | null;
 }
 
 export interface AdminRecordInput {
@@ -189,6 +203,54 @@ export interface AdminStatsSummary {
   totalReports: number;
   openReports: number;
   totalPushRequests: number;
+}
+
+export interface AdminStatsAnalytics {
+  from: string;
+  to: string;
+  summary: {
+    checkins: number;
+    activeMembers: number;
+    goalsStarted: number;
+    goalsCompleted: number;
+    cohortGoalsCompleted: number;
+    cohortCompletionRate: number;
+    pausedGoalsInCohort: number;
+    overdueActiveGoals: number;
+    reports: number;
+    openReports: number;
+    repeatedReportTargets: number;
+    reportsWithResolutionTime: number;
+    averageReportResolutionHours: number;
+    dataRequests: number;
+  };
+  dailyTrend: {
+    date: string;
+    checkins: number;
+    activeMembers: number;
+    goalsStarted: number;
+    goalsCompleted: number;
+    pausedGoals: number;
+    reports: number;
+    dataRequests: number;
+  }[];
+  lowParticipationCrews: {
+    crewId: number;
+    crewName: string;
+    currentMembers: number;
+    activeMembers: number;
+    participationRate: number;
+    previousActiveMembers: number;
+    participationChangePercentagePoints: number;
+  }[];
+  reportCategories: { type: string; count: number }[];
+}
+
+export interface AdminPushReadiness {
+  pushEnabled: boolean;
+  activeTokenRecipients: number;
+  ready: boolean;
+  message: string;
 }
 
 /**
@@ -232,6 +294,15 @@ export async function getAdminCrewCheckins(crewId: number, page = 0, size = 20, 
 export async function getAdminCheckinDetail(checkInId: number, signal?: AbortSignal) {
   const response = await fetchApi<{ data: AdminCheckIn }>(`/api/admin/checkins/${checkInId}`, { signal });
   return response.data;
+}
+
+export async function getAdminCheckinComments(checkInId: number, signal?: AbortSignal) {
+  const response = await fetchApi<{ data: AdminCheckInComment[] }>(`/api/admin/checkins/${checkInId}/comments`, { signal });
+  return response.data;
+}
+
+export async function deleteAdminCheckinComment(commentId: number, reason: string) {
+  return fetchApi<{ data: null }>(`/api/admin/checkins/comments/${commentId}`, { method: "DELETE", body: JSON.stringify({ reason }) });
 }
 
 export async function getAdminUserGoalHistory(userId: number, signal?: AbortSignal) {
@@ -317,13 +388,18 @@ export async function getAdminCheckins(filter = "ALL", page = 0, size = 100, sig
     return response.data;
 }
 
-export async function deleteAdminCheckin(checkInId: number) {
-    return fetchApi<{ data: null }>(`/api/admin/checkins/${checkInId}`, { method: "DELETE" });
+export async function deleteAdminCheckin(checkInId: number, reason: string) {
+    return fetchApi<{ data: null }>(`/api/admin/checkins/${checkInId}`, { method: "DELETE", body: JSON.stringify({ reason }) });
 }
 
 export async function getAdminSystemStatus(signal?: AbortSignal) {
     const response = await fetchApi<{ data: AdminSystemStatus }>("/api/admin/system/status", { signal });
     return response.data;
+}
+
+export async function getAdminSystemErrors(signal?: AbortSignal) {
+  const response = await fetchApi<{ data: AdminRecord[] }>("/api/admin/system/errors?limit=30", { signal });
+  return response.data;
 }
 
 export async function getAdminAiStatus(signal?: AbortSignal) {
@@ -488,10 +564,26 @@ export async function getAdminStatsSummary(signal?: AbortSignal) {
   return response.data;
 }
 
-export async function sendAdminPush(title: string, body: string, deepLink = "") {
+export async function getAdminStatsAnalytics(from: string, to: string, signal?: AbortSignal) {
+  const params = new URLSearchParams({ from, to });
+  const response = await fetchApi<{ data: AdminStatsAnalytics }>(`/api/admin/stats/operations?${params.toString()}`, { signal });
+  return response.data;
+}
+
+export async function getAdminPushReadiness(signal?: AbortSignal) {
+  const response = await fetchApi<{ data: AdminPushReadiness }>("/api/admin/push/readiness", { signal });
+  return response.data;
+}
+
+export async function sendAdminPush(title: string, body: string, deepLink = "", options: {
+  scope?: "ALL" | "CREW" | "USER";
+  targetId?: number;
+  testOnly?: boolean;
+  testUserId?: number;
+} = {}) {
   const response = await fetchApi<{ data: { recipientCount: number }; message: string }>("/api/admin/push/send", {
     method: "POST",
-    body: JSON.stringify({ title, body, deepLink }),
+    body: JSON.stringify({ title, body, deepLink, ...options }),
   });
   return response.data;
 }

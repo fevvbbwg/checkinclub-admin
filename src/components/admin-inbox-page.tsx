@@ -6,26 +6,30 @@ import { Archive, ArrowUpRight, Check, Clock3, Download, FileText, Flag, Search,
 import { PageHeader } from "@/components/admin-shell";
 import { archiveAdminRecord, deleteAdminCheckin, fulfillAdminDeletionRequest, getAdminRecords, getAdminUserDataExport, updateAdminRecord, updateAdminUserStatus, watchAdminRecordEvents, type AdminRecord } from "@/services/adminApi";
 
-type Filter = "ALL" | "OPEN" | "REPORT" | "USER_DATA_REQUEST" | "COMPLETED";
+type Filter = "ALL" | "OPEN" | "REPORT" | "USER_DATA_REQUEST" | "USER_FEEDBACK" | "COMPLETED";
 
-const CLOSED = new Set(["RESOLVED", "COMPLETED", "CLOSED", "ARCHIVED", "DONE"]);
+const CLOSED = new Set(["RESOLVED", "COMPLETED", "FULFILLED", "CLOSED", "ARCHIVED", "DONE"]);
 
 function statusLabel(status: string) {
   if (["OPEN", "PENDING"].includes(status)) return "접수";
   if (["IN_PROGRESS", "REVIEWING"].includes(status)) return "확인 중";
-  if (["RESOLVED", "COMPLETED", "CLOSED", "DONE"].includes(status)) return "조치 완료";
+  if (["RESOLVED", "COMPLETED", "FULFILLED", "CLOSED", "DONE"].includes(status)) return "조치 완료";
   if (status === "ARCHIVED") return "보관";
   return status;
 }
 
 function requestLabel(record: AdminRecord) {
   if (record.recordType === "REPORT") return "신고";
+  if (record.recordType === "USER_FEEDBACK") return "앱 의견";
   if (record.title.startsWith("DELETE 요청")) return "탈퇴 요청";
   if (record.title.startsWith("EXPORT 요청")) return "데이터 요청";
   return "회원 요청";
 }
 
-function reportTarget(record: AdminRecord) {
+function recordTarget(record: AdminRecord) {
+  if (record.recordType === "USER_DATA_REQUEST" || record.recordType === "USER_FEEDBACK") {
+    return record.relatedId == null ? null : { href: `/users/${record.relatedId}`, label: "회원 상세" };
+  }
   if (record.recordType !== "REPORT") return null;
   const match = record.title.match(/\b(USER|CHECKIN|CREW|GOAL)\s*#(\d+)/i);
   if (!match) return null;
@@ -36,9 +40,10 @@ function reportTarget(record: AdminRecord) {
   return { href, label };
 }
 
-function recordAge(record: AdminRecord) {
+function recordAge(record: AdminRecord, now: number) {
   if (!record.createdAt) return "시간 정보 없음";
-  const hours = Math.max(0, (Date.now() - new Date(record.createdAt).getTime()) / 3_600_000);
+  if (!now) return "시간 확인 중";
+  const hours = Math.max(0, (now - new Date(record.createdAt).getTime()) / 3_600_000);
   if (hours < 1) return `${Math.max(1, Math.floor(hours * 60))}분 전`;
   if (hours < 48) return `${Math.floor(hours)}시간 전`;
   return `${Math.floor(hours / 24)}일 전`;
@@ -60,6 +65,14 @@ export function AdminInboxPage() {
   const [savingId, setSavingId] = useState<number | null>(null);
   const [error, setError] = useState("");
   const [reloadToken, setReloadToken] = useState(0);
+  const [currentTime, setCurrentTime] = useState(0);
+
+  useEffect(() => {
+    const updateTime = () => setCurrentTime(Date.now());
+    updateTime();
+    const interval = window.setInterval(updateTime, 60_000);
+    return () => window.clearInterval(interval);
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -71,9 +84,10 @@ export function AdminInboxPage() {
       Promise.all([
         getAdminRecords("REPORT", "", signal),
         getAdminRecords("USER_DATA_REQUEST", "", signal),
-      ]).then(([reports, requests]) => {
+        getAdminRecords("USER_FEEDBACK", "", signal),
+      ]).then(([reports, requests, feedback]) => {
         if (!active || signal.aborted) return;
-        setRecords([...reports, ...requests].filter((record) => record.status !== "ARCHIVED"));
+        setRecords([...reports, ...requests, ...feedback].filter((record) => record.status !== "ARCHIVED"));
         setError("");
       }).catch((cause) => {
         if (active && !signal.aborted) setError(cause instanceof Error ? cause.message : "처리함을 불러오지 못했습니다.");
@@ -87,7 +101,7 @@ export function AdminInboxPage() {
   }, [reloadToken]);
 
   const pending = useMemo(() => records.filter((record) => !CLOSED.has(record.status.toUpperCase())), [records]);
-  const overdue = pending.filter((record) => record.createdAt && Date.now() - new Date(record.createdAt).getTime() >= 24 * 60 * 60 * 1000).length;
+  const overdue = pending.filter((record) => record.createdAt && currentTime - new Date(record.createdAt).getTime() >= 24 * 60 * 60 * 1000).length;
   const visibleRecords = useMemo(() => {
     const query = search.trim().toLocaleLowerCase("ko-KR");
     return records.filter((record) => {
@@ -181,7 +195,7 @@ export function AdminInboxPage() {
         content: appendActionNote(record, `게시물 조치 시작 · 체크인 #${target[1]} · 사유: ${note}`),
       });
       setRecords((current) => current.map((item) => item.id === started.id ? started : item));
-      await deleteAdminCheckin(Number(target[1]));
+      await deleteAdminCheckin(Number(target[1]), note);
       const updated = await updateAdminRecord(record.id, {
         status: "RESOLVED",
         assignee: draftAssignees[record.id] ?? record.assignee ?? "",
@@ -238,17 +252,19 @@ export function AdminInboxPage() {
     { id: "OPEN", label: "처리 대기", count: pending.length },
     { id: "REPORT", label: "신고", count: records.filter((record) => record.recordType === "REPORT" && !CLOSED.has(record.status.toUpperCase())).length },
     { id: "USER_DATA_REQUEST", label: "회원 요청", count: records.filter((record) => record.recordType === "USER_DATA_REQUEST" && !CLOSED.has(record.status.toUpperCase())).length },
+    { id: "USER_FEEDBACK", label: "앱 의견", count: records.filter((record) => record.recordType === "USER_FEEDBACK" && !CLOSED.has(record.status.toUpperCase())).length },
     { id: "COMPLETED", label: "완료", count: records.filter((record) => CLOSED.has(record.status.toUpperCase())).length },
   ];
 
   return <div className="space-y-5">
-    <PageHeader eyebrow="운영 처리" title="통합 처리함" description="신고와 탈퇴·데이터 요청을 한곳에서 확인하고, 담당자·조치 사유·처리 결과를 기록합니다." />
+    <PageHeader eyebrow="운영 처리" title="통합 처리함" description="신고·회원 요청·앱 의견을 한곳에서 확인하고, 담당자·조치 사유·처리 결과를 기록합니다." />
     {error && <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 p-3 text-sm text-rose-700"><span>{error}</span><button type="button" onClick={() => { setLoading(true); setError(""); setReloadToken((value) => value + 1); }} className="rounded-lg border border-rose-200 bg-white px-3 py-1.5 text-xs font-semibold">다시 불러오기</button></div>}
 
-    <section aria-label="처리 현황" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+    <section aria-label="처리 현황" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
       <Metric icon={FileText} label="처리 대기" value={loading ? "—" : String(pending.length)} />
       <Metric icon={Flag} label="미처리 신고" value={loading ? "—" : String(pending.filter((item) => item.recordType === "REPORT").length)} />
       <Metric icon={Users} label="회원 요청" value={loading ? "—" : String(pending.filter((item) => item.recordType === "USER_DATA_REQUEST").length)} />
+      <Metric icon={FileText} label="앱 의견" value={loading ? "—" : String(pending.filter((item) => item.recordType === "USER_FEEDBACK").length)} />
       <Metric icon={Clock3} label="24시간 초과" value={loading ? "—" : String(overdue)} alert={overdue > 0} />
     </section>
 
@@ -263,18 +279,18 @@ export function AdminInboxPage() {
           const label = requestLabel(record);
           const status = draftStatuses[record.id] ?? record.status;
           const assignee = draftAssignees[record.id] ?? record.assignee ?? "";
-          const isDeletion = record.recordType === "USER_DATA_REQUEST" && record.title.startsWith("DELETE 요청 ·") && record.status !== "COMPLETED";
-          const isExport = record.recordType === "USER_DATA_REQUEST" && record.title.startsWith("EXPORT 요청") && record.status !== "COMPLETED";
+          const isDeletion = record.recordType === "USER_DATA_REQUEST" && record.title.startsWith("DELETE 요청 ·") && !CLOSED.has(record.status.toUpperCase());
+          const isExport = record.recordType === "USER_DATA_REQUEST" && record.title.startsWith("EXPORT 요청") && !CLOSED.has(record.status.toUpperCase());
           const isCheckinReport = record.recordType === "REPORT" && /CHECKIN\s*#\d+/i.test(record.title);
           const isUserReport = record.recordType === "REPORT" && /USER\s*#\d+/i.test(record.title);
-          const target = reportTarget(record);
+          const target = recordTarget(record);
           const isClosed = CLOSED.has(record.status.toUpperCase());
           return <article key={`${record.recordType}-${record.id}`} className="p-4 sm:p-5">
             <div className="flex flex-wrap items-start gap-3">
-              <span className={`mt-0.5 inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-[10px] font-bold ${record.recordType === "REPORT" ? "bg-rose-50 text-rose-700" : "bg-amber-50 text-amber-800"}`}>{record.recordType === "REPORT" ? <Flag size={12}/> : <Users size={12}/>} {label}</span>
+              <span className={`mt-0.5 inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-[10px] font-bold ${record.recordType === "REPORT" ? "bg-rose-50 text-rose-700" : record.recordType === "USER_FEEDBACK" ? "bg-blue-50 text-blue-700" : "bg-amber-50 text-amber-800"}`}>{record.recordType === "REPORT" ? <Flag size={12}/> : record.recordType === "USER_FEEDBACK" ? <FileText size={12}/> : <Users size={12}/>} {label}</span>
               <div className="min-w-0 flex-1">
                 <h2 className="text-sm font-bold text-slate-900">{record.title}</h2>
-                <p className="mt-1 text-xs text-slate-500">접수자 {record.actorName || "—"}{record.relatedId != null ? ` · 대상 #${record.relatedId}` : ""} · {record.createdAt ? new Date(record.createdAt).toLocaleString("ko-KR") : "시간 정보 없음"} · {recordAge(record)}</p>
+                <p className="mt-1 text-xs text-slate-500">접수자 {record.actorName || "—"}{record.relatedId != null ? ` · 대상 #${record.relatedId}` : ""} · {record.createdAt ? new Date(record.createdAt).toLocaleString("ko-KR") : "시간 정보 없음"} · {recordAge(record, currentTime)}</p>
                 {record.content && <details className="mt-2"><summary className="w-fit cursor-pointer text-xs font-semibold text-slate-600">내용 및 처리 기록 보기</summary><p className="mt-2 whitespace-pre-wrap rounded-lg bg-slate-50 p-3 text-xs leading-5 text-slate-600">{record.content}</p></details>}
                 {target && <Link href={target.href} className="mt-2 inline-flex items-center gap-1 text-xs font-semibold text-rose-600">{target.label}<ArrowUpRight size={13}/></Link>}
               </div>

@@ -51,11 +51,13 @@ export default function CheckinsPage() {
   }, [items, searchQuery]);
 
   async function handleDelete(item: AdminCheckIn) {
+    const reason = window.prompt("체크인 삭제 사유를 입력해 주세요.");
+    if (!reason?.trim()) return;
     if (!window.confirm(`체크인 #${item.checkInId}을(를) 삭제할까요? 이 작업은 되돌릴 수 없습니다.`)) return;
     setDeletingId(item.checkInId);
     setError("");
     try {
-      await deleteAdminCheckin(item.checkInId);
+      await deleteAdminCheckin(item.checkInId, reason.trim());
       setItems((current) => current.filter((entry) => entry.checkInId !== item.checkInId));
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "체크인을 삭제하지 못했습니다.");

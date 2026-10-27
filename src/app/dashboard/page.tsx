@@ -2,17 +2,20 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import { Activity, ArrowRight, BellRing, CalendarDays, CheckCircle2, CircleAlert, Clock3, Flag, Users } from "lucide-react";
+import { Activity, ArrowRight, BellRing, CalendarDays, CheckCircle2, CircleAlert, Clock3, Flag, MessageSquare, Users } from "lucide-react";
 import { PageHeader } from "@/components/admin-shell";
 import {
   getAdminCheckins,
   getAdminRecords,
   getAdminStatsSummary,
   getAdminSystemStatus,
+  getAdminSystemErrors,
+  getAdminStatsAnalytics,
   getDashboardSummary,
   watchAdminRecordEvents,
   type AdminCheckIn,
   type AdminStatsSummary,
+  type AdminStatsAnalytics,
   type AdminRecord,
   type AdminSystemStatus,
   type DashboardSummaryResponse,
@@ -36,9 +39,10 @@ function statusLabel(status: string | null) {
 }
 
 export default function DashboardPage({ preview = false }: { preview?: boolean }) {
-  const previewTime = (hoursAgo: number) => new Date(Date.now() - hoursAgo * 60 * 60 * 1000).toISOString();
+  const previewTime = (hoursAgo: number) => new Date(Date.UTC(2026, 9, 27, 3) - hoursAgo * 60 * 60 * 1000).toISOString();
   const [summary, setSummary] = useState<DashboardSummaryResponse | null>(preview ? { totalUsers: 1284, todayCheckins: 142, activeCrews: 36, systemLoad: 42 } : null);
   const [stats, setStats] = useState<AdminStatsSummary | null>(preview ? { totalUsers: 1284, totalCheckins: 8421, todayCheckins: 142, activeCrews: 36, totalGoals: 512, activeGoals: 128, totalReports: 18, openReports: 3, totalPushRequests: 9 } : null);
+  const [operationsStats, setOperationsStats] = useState<AdminStatsAnalytics | null>(null);
   const [checkins, setCheckins] = useState<AdminCheckIn[]>(preview ? [
     { checkInId: 901, userId: 42, nickname: "민지", goalTitle: "매일 5km 달리기", actionTitle: "아침 러닝", checkinDate: previewTime(1), checkinTime: previewTime(1), note: null, proofImageUrl: null, status: "VERIFIED", likeCount: 8, commentCount: 2 },
     { checkInId: 900, userId: 17, nickname: "도윤", goalTitle: "하루 30분 독서", actionTitle: "체크인", checkinDate: previewTime(2), checkinTime: previewTime(2), note: null, proofImageUrl: null, status: "PENDING", likeCount: 3, commentCount: 0 },
@@ -50,12 +54,23 @@ export default function DashboardPage({ preview = false }: { preview?: boolean }
   const [requests, setRequests] = useState<AdminRecord[]>(preview ? [
     { id: 29, recordType: "USER_DATA_REQUEST", title: "DELETE 요청 · user42", content: "계정 탈퇴 요청", status: "OPEN", priority: "NORMAL", assignee: null, relatedId: 42, actorName: "user42", metadata: null, createdAt: previewTime(1), updatedAt: previewTime(1) },
   ] : []);
+  const [feedback, setFeedback] = useState<AdminRecord[]>([]);
+  const [systemErrors, setSystemErrors] = useState<AdminRecord[]>([]);
   const [system, setSystem] = useState<AdminSystemStatus | null>(preview ? { cpuUsage: 42, memoryUsage: 61, uptime: "12일 4시간 20분", tasks: null } : null);
   const [operationsError, setOperationsError] = useState(false);
   const [loading, setLoading] = useState(!preview);
   const [error, setError] = useState<string | null>(null);
   const [statsError, setStatsError] = useState(false);
+  const [operationsStatsError, setOperationsStatsError] = useState(false);
   const [checkinsError, setCheckinsError] = useState(false);
+  const [currentTime, setCurrentTime] = useState(0);
+
+  useEffect(() => {
+    const updateTime = () => setCurrentTime(Date.now());
+    updateTime();
+    const interval = window.setInterval(updateTime, 60_000);
+    return () => window.clearInterval(interval);
+  }, []);
 
   useEffect(() => {
     if (preview) return;
@@ -65,15 +80,21 @@ export default function DashboardPage({ preview = false }: { preview?: boolean }
       controller?.abort();
       controller = new AbortController();
       const requestController = controller;
+      const today = new Date();
+      const from = dateKey(new Date(today.getFullYear(), today.getMonth(), today.getDate() - 6));
+      const to = dateKey(today);
       Promise.allSettled([
         getDashboardSummary({ signal: requestController.signal }),
         getAdminStatsSummary(requestController.signal),
+        getAdminStatsAnalytics(from, to, requestController.signal),
         getAdminCheckins("ALL", 0, 100, requestController.signal),
         getAdminRecords("REPORT", "", requestController.signal),
         getAdminRecords("USER_DATA_REQUEST", "", requestController.signal),
+        getAdminRecords("USER_FEEDBACK", "", requestController.signal),
         getAdminSystemStatus(requestController.signal),
+        getAdminSystemErrors(requestController.signal),
       ])
-        .then(([dashboardResult, statsResult, checkinsResult, reportsResult, requestsResult, systemResult]) => {
+        .then(([dashboardResult, statsResult, operationsStatsResult, checkinsResult, reportsResult, requestsResult, feedbackResult, systemResult, systemErrorsResult]) => {
           if (!active || requestController.signal.aborted) return;
           if (dashboardResult.status === "fulfilled") {
             setSummary(dashboardResult.value);
@@ -89,6 +110,13 @@ export default function DashboardPage({ preview = false }: { preview?: boolean }
             setStats(null);
             setStatsError(true);
           }
+          if (operationsStatsResult.status === "fulfilled") {
+            setOperationsStats(operationsStatsResult.value);
+            setOperationsStatsError(false);
+          } else {
+            setOperationsStats(null);
+            setOperationsStatsError(true);
+          }
           if (checkinsResult.status === "fulfilled") {
             setCheckins(checkinsResult.value.content);
             setCheckinsError(false);
@@ -96,16 +124,19 @@ export default function DashboardPage({ preview = false }: { preview?: boolean }
             setCheckins([]);
             setCheckinsError(true);
           }
-          if (reportsResult.status === "fulfilled" && requestsResult.status === "fulfilled") {
+          if (reportsResult.status === "fulfilled" && requestsResult.status === "fulfilled" && feedbackResult.status === "fulfilled") {
             setReports(reportsResult.value);
             setRequests(requestsResult.value);
+            setFeedback(feedbackResult.value);
             setOperationsError(false);
           } else {
             setReports([]);
             setRequests([]);
+            setFeedback([]);
             setOperationsError(true);
           }
           if (systemResult.status === "fulfilled") setSystem(systemResult.value);
+          if (systemErrorsResult.status === "fulfilled") setSystemErrors(systemErrorsResult.value.filter((record) => record.status === "OPEN"));
           else setSystem(null);
         })
         .finally(() => { if (active && !requestController.signal.aborted) setLoading(false); });
@@ -123,30 +154,29 @@ export default function DashboardPage({ preview = false }: { preview?: boolean }
       const date = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 6 + index);
       return { key: dateKey(date), label: date.toLocaleDateString("ko-KR", { weekday: "short" }) };
     });
-    const counts = new Map(dates.map(({ key }) => [key, 0]));
-    for (const checkin of checkins) {
-      const key = checkin.checkinDate?.slice(0, 10) ?? checkin.checkinTime?.slice(0, 10);
-      if (key && counts.has(key)) counts.set(key, (counts.get(key) ?? 0) + 1);
-    }
+    const counts = new Map((operationsStats?.dailyTrend ?? []).map((item) => [item.date.slice(0, 10), item.checkins]));
     return dates.map((date) => ({ ...date, count: counts.get(date.key) ?? 0 }));
-  }, [checkins]);
+  }, [operationsStats]);
   const maxWeekCount = Math.max(1, ...week.map(({ count }) => count));
 
-  const actionable = [...reports, ...requests]
+  const actionable = [...reports, ...requests, ...feedback]
     .filter((record) => !["RESOLVED", "COMPLETED", "FULFILLED", "CLOSED", "ARCHIVED", "DONE"].includes(record.status.toUpperCase()))
     .sort((a, b) => new Date(a.createdAt ?? 0).getTime() - new Date(b.createdAt ?? 0).getTime());
-  const overdueReportCount = actionable.filter((record) => record.recordType === "REPORT" && record.createdAt && Date.now() - new Date(record.createdAt).getTime() > 24 * 60 * 60 * 1000).length;
+  const overdueReportCount = actionable.filter((record) => record.recordType === "REPORT" && record.createdAt && currentTime - new Date(record.createdAt).getTime() > 24 * 60 * 60 * 1000).length;
   const systemWarnings = [
     ...(system?.cpuUsage != null && system.cpuUsage > 80 ? [`CPU 사용률 ${system.cpuUsage}%`] : []),
     ...(system?.memoryUsage != null && system.memoryUsage > 85 ? [`메모리 사용률 ${system.memoryUsage}%`] : []),
+    ...(system?.databaseStatus === "DOWN" ? ["데이터베이스 연결 오류"] : []),
+    ...(systemErrors.length ? [`미확인 서버 오류 ${systemErrors.length}건`] : []),
     ...(system?.tasks ?? []).filter((task) => !["OK", "SUCCESS", "HEALTHY", "COMPLETED"].includes(task.status.toUpperCase())).map((task) => `${task.name}: ${task.status}`),
   ];
 
   const kpis = [
-    { label: "전체 회원", value: summary?.totalUsers, suffix: "명", hint: "누적 가입", icon: Users, tone: "blue" },
-    { label: "오늘 체크인", value: summary?.todayCheckins, suffix: "건", hint: "오늘 기준", icon: CheckCircle2, tone: "emerald" },
-    { label: "활성 크루", value: summary?.activeCrews, suffix: "개", hint: "모집·운영 중", icon: Flag, tone: "violet" },
-    { label: "시스템 사용률", value: summary?.systemLoad, suffix: "%", hint: summary?.systemLoad == null ? "측정 불가" : summary.systemLoad > 80 ? "확인 필요" : "정상 범위", icon: Activity, tone: summary?.systemLoad != null && summary.systemLoad > 80 ? "rose" : "slate" },
+    { label: "오늘 체크인", value: summary?.todayCheckins, suffix: "건", hint: "오늘 기준", icon: CheckCircle2, tone: "emerald", href: "/checkins" },
+    { label: "활성 회원", value: operationsStats?.summary.activeMembers, suffix: "명", hint: "최근 7일 체크인 회원", icon: Users, tone: "blue", href: "/stats/users" },
+    { label: "활성 크루", value: summary?.activeCrews, suffix: "개", hint: "모집·운영 중", icon: Flag, tone: "violet", href: "/crews" },
+    { label: "목표 완료율", value: operationsStats?.summary.cohortCompletionRate, suffix: "%", hint: "최근 7일 시작 목표 기준", icon: CheckCircle2, tone: "blue", href: "/stats/checkins" },
+    { label: "시스템 사용률", value: summary?.systemLoad, suffix: "%", hint: summary?.systemLoad == null ? "측정 불가" : summary.systemLoad > 80 ? "확인 필요" : "정상 범위", icon: Activity, tone: summary?.systemLoad != null && summary.systemLoad > 80 ? "rose" : "slate", href: "/system" },
   ] as const;
 
   const quickLinks = [
@@ -163,22 +193,23 @@ export default function DashboardPage({ preview = false }: { preview?: boolean }
 
       <section aria-label="관리자 확인 알림" aria-live="polite" className="overflow-hidden rounded-2xl border border-rose-200 bg-white shadow-sm">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-4 sm:px-6">
-          <div className="flex items-center gap-3"><span className="rounded-xl bg-rose-50 p-2.5 text-rose-600"><BellRing size={19}/></span><div><h2 className="text-base font-bold text-slate-900">관리자 확인 알림</h2><p className="mt-1 text-xs text-slate-500">신고와 탈퇴·데이터 요청을 접수 순서로 표시합니다.</p></div></div>
-          <div className="flex items-center gap-3"><span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-emerald-700"><span className="size-1.5 rounded-full bg-emerald-500"/>실시간 갱신</span><Link href="/inbox" className="inline-flex items-center gap-1 text-xs font-bold text-rose-600">처리함 열기 <ArrowRight size={14} /></Link></div>
+          <div className="flex items-center gap-3"><span className="rounded-xl bg-rose-50 p-2.5 text-rose-600"><BellRing size={19}/></span><div><h2 className="text-base font-bold text-slate-900">관리자 확인 알림</h2><p className="mt-1 text-xs text-slate-500">신고·회원 요청·앱 의견을 오래된 순서로 표시합니다.</p></div></div>
+          <div className="flex items-center gap-3"><span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-emerald-700"><span className="size-1.5 rounded-full bg-emerald-500"/>자동 갱신</span><Link href="/inbox" className="inline-flex items-center gap-1 text-xs font-bold text-rose-600">처리함 열기 <ArrowRight size={14} /></Link></div>
         </div>
-        <div className="grid gap-3 border-b border-slate-100 px-5 py-4 sm:grid-cols-3 sm:px-6">
+        <div className="grid gap-3 border-b border-slate-100 px-5 py-4 sm:grid-cols-2 xl:grid-cols-4 sm:px-6">
           <Link href="/inbox" className="flex items-center gap-3 rounded-xl bg-rose-50 p-3 hover:bg-rose-100"><CircleAlert size={18} className="text-rose-600"/><span className="flex-1 text-sm font-semibold text-slate-700">미처리 신고</span><strong className="text-lg text-rose-700">{loading ? "—" : actionable.filter((item) => item.recordType === "REPORT").length}</strong></Link>
           <Link href="/inbox" className="flex items-center gap-3 rounded-xl bg-amber-50 p-3 hover:bg-amber-100"><Users size={18} className="text-amber-600"/><span className="flex-1 text-sm font-semibold text-slate-700">회원 요청</span><strong className="text-lg text-amber-700">{loading ? "—" : actionable.filter((item) => item.recordType === "USER_DATA_REQUEST").length}</strong></Link>
+          <Link href="/inbox" className="flex items-center gap-3 rounded-xl bg-blue-50 p-3 hover:bg-blue-100"><MessageSquare size={18} className="text-blue-600"/><span className="flex-1 text-sm font-semibold text-slate-700">앱 의견</span><strong className="text-lg text-blue-700">{loading ? "—" : actionable.filter((item) => item.recordType === "USER_FEEDBACK").length}</strong></Link>
           <Link href="/inbox" className="flex items-center gap-3 rounded-xl bg-slate-50 p-3 hover:bg-slate-100"><Clock3 size={18} className="text-slate-600"/><span className="flex-1 text-sm font-semibold text-slate-700">24시간 초과 신고</span><strong className="text-lg text-slate-800">{loading ? "—" : overdueReportCount}</strong></Link>
         </div>
-        {operationsError ? <p role="alert" className="px-6 py-5 text-sm text-rose-600">신고·회원 요청 현황을 불러오지 못했습니다.</p> : actionable.length ? <div className="divide-y divide-slate-100">
+        {operationsError ? <p role="alert" className="px-6 py-5 text-sm text-rose-600">신고·회원 요청·앱 의견을 불러오지 못했습니다.</p> : actionable.length ? <div className="divide-y divide-slate-100">
           {actionable.slice(0, 5).map((item) => <Link key={`${item.recordType}-${item.id}`} href="/inbox" className="flex items-center gap-3 px-5 py-3 hover:bg-slate-50 sm:px-6">
-            <span className={`rounded-full px-2 py-1 text-[10px] font-bold ${item.recordType === "REPORT" ? "bg-rose-100 text-rose-700" : "bg-amber-100 text-amber-800"}`}>{item.recordType === "REPORT" ? "신고" : "회원 요청"}</span>
+            <span className={`rounded-full px-2 py-1 text-[10px] font-bold ${item.recordType === "REPORT" ? "bg-rose-100 text-rose-700" : item.recordType === "USER_FEEDBACK" ? "bg-blue-100 text-blue-700" : "bg-amber-100 text-amber-800"}`}>{item.recordType === "REPORT" ? "신고" : item.recordType === "USER_FEEDBACK" ? "앱 의견" : "회원 요청"}</span>
             <span className="min-w-0 flex-1 truncate text-sm font-semibold text-slate-800">{item.title}</span>
             <span className="hidden text-xs text-slate-500 sm:block">{item.status === "IN_PROGRESS" ? "확인 중" : "접수"}</span>
             <span className="shrink-0 text-xs text-slate-400">{shortDate(item.createdAt)}</span>
           </Link>)}
-        </div> : !loading ? <p className="px-6 py-6 text-center text-sm text-slate-500">현재 처리 대기 중인 신고나 회원 요청이 없습니다.</p> : <p className="px-6 py-6 text-center text-sm text-slate-400">처리 현황을 불러오는 중...</p>}
+        </div> : !loading ? <p className="px-6 py-6 text-center text-sm text-slate-500">현재 처리 대기 중인 신고·회원 요청·앱 의견이 없습니다.</p> : <p className="px-6 py-6 text-center text-sm text-slate-400">처리 현황을 불러오는 중...</p>}
       </section>
 
       {(systemWarnings.length > 0 || !system) && <section aria-label="서비스 주의 상태" className={`flex flex-wrap items-center gap-3 rounded-xl border p-4 ${systemWarnings.length ? "border-amber-200 bg-amber-50" : "border-slate-200 bg-slate-50"}`}>
@@ -187,25 +218,25 @@ export default function DashboardPage({ preview = false }: { preview?: boolean }
         <Link href="/system" className="text-xs font-bold text-slate-700">시스템 상태 <ArrowRight size={13} className="inline"/></Link>
       </section>}
 
-      <section aria-label="핵심 서비스 지표" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {kpis.map(({ label, value, suffix, hint, icon: Icon, tone }) => (
-          <article key={label} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+      <section aria-label="핵심 서비스 지표" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
+        {kpis.map(({ label, value, suffix, hint, icon: Icon, tone, href }) => (
+          <Link href={href} key={label} className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:border-rose-200 hover:shadow-md">
             <div className="flex items-start justify-between">
               <div><p className="text-xs font-semibold text-slate-500">{label}</p><p className="mt-3 text-3xl font-extrabold tracking-tight text-slate-900">{loading ? "—" : value ?? "—"}<span className="ml-1 text-base font-bold text-slate-500">{loading || value == null ? "" : suffix}</span></p></div>
               <span className={`rounded-xl p-2.5 ${tone === "blue" ? "bg-blue-50 text-blue-600" : tone === "emerald" ? "bg-emerald-50 text-emerald-600" : tone === "violet" ? "bg-violet-50 text-violet-600" : tone === "rose" ? "bg-rose-50 text-rose-600" : "bg-slate-100 text-slate-600"}`}><Icon size={19} /></span>
             </div>
             <p className="mt-3 text-xs text-slate-400">{hint}</p>
-          </article>
+          </Link>
         ))}
       </section>
 
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1.5fr)_minmax(320px,1fr)]">
         <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
           <div className="flex flex-wrap items-start justify-between gap-3">
-            <div><h2 className="text-base font-bold text-slate-900">최근 7일 체크인</h2><p className="mt-1 text-xs text-slate-500">최근 체크인 목록에 기록된 실제 활동 수</p></div>
+            <div><h2 className="text-base font-bold text-slate-900">최근 7일 체크인</h2><p className="mt-1 text-xs text-slate-500">백엔드 기간별 집계 · 오늘 포함</p></div>
             <Link href="/checkins" className="inline-flex items-center gap-1 text-xs font-bold text-rose-600 hover:text-rose-700">전체 보기 <ArrowRight size={14} /></Link>
           </div>
-          {checkinsError ? <p role="alert" className="mt-7 text-center text-sm text-rose-600">체크인 목록을 불러오지 못했습니다.</p> : <div className="mt-7 grid h-44 grid-cols-7 items-end gap-2 border-b border-slate-100 pb-2 sm:gap-4" aria-label="최근 7일 일별 체크인 수">
+          {operationsStatsError && !loading ? <p role="alert" className="mt-7 text-center text-sm text-rose-600">기간별 체크인 통계를 불러오지 못했습니다.</p> : <div className="mt-7 grid h-44 grid-cols-7 items-end gap-2 border-b border-slate-100 pb-2 sm:gap-4" aria-label="최근 7일 일별 체크인 수">
             {week.map(({ key, label, count }) => (
               <div key={key} className="flex h-full flex-col items-center justify-end gap-2">
                 <span className="text-[11px] font-semibold text-slate-500">{count}</span>

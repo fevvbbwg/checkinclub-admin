@@ -2,9 +2,9 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { ArrowLeft, ArrowUpRight, Flag, Heart, MessageSquare } from "lucide-react";
+import { ArrowLeft, ArrowUpRight, Flag, Heart, MessageSquare, Trash2 } from "lucide-react";
 import { PageHeader } from "@/components/admin-shell";
-import { getAdminCheckinDetail, getAdminRecords, type AdminCheckIn, type AdminRecord } from "@/services/adminApi";
+import { deleteAdminCheckin, deleteAdminCheckinComment, getAdminCheckinComments, getAdminCheckinDetail, getAdminRecords, type AdminCheckIn, type AdminCheckInComment, type AdminRecord } from "@/services/adminApi";
 
 function dateLabel(value: string | null) {
   if (!value) return "시간 정보 없음";
@@ -15,6 +15,7 @@ function dateLabel(value: string | null) {
 export default function CheckinDetailPage({ checkInId }: { checkInId: number }) {
   const [checkin, setCheckin] = useState<AdminCheckIn | null>(null);
   const [reports, setReports] = useState<AdminRecord[]>([]);
+  const [comments, setComments] = useState<AdminCheckInComment[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -23,12 +24,14 @@ export default function CheckinDetailPage({ checkInId }: { checkInId: number }) 
     let active = true;
     Promise.allSettled([
       getAdminCheckinDetail(checkInId, controller.signal),
+      getAdminCheckinComments(checkInId, controller.signal),
       getAdminRecords("REPORT", "", controller.signal),
       getAdminRecords("ADMIN_AUDIT", "", controller.signal),
-    ]).then(([checkinResult, reportsResult, auditResult]) => {
+    ]).then(([checkinResult, commentsResult, reportsResult, auditResult]) => {
       if (!active) return;
       if (checkinResult.status === "fulfilled") setCheckin(checkinResult.value);
       else setError(checkinResult.reason instanceof Error ? checkinResult.reason.message : "체크인 상세를 불러오지 못했습니다.");
+      if (commentsResult.status === "fulfilled") setComments(commentsResult.value);
       const records = [
         ...(reportsResult.status === "fulfilled" ? reportsResult.value : []),
         ...(auditResult.status === "fulfilled" ? auditResult.value : []),
@@ -38,12 +41,28 @@ export default function CheckinDetailPage({ checkInId }: { checkInId: number }) 
     return () => { active = false; controller.abort(); };
   }, [checkInId]);
 
+  async function removeComment(comment: AdminCheckInComment) {
+    const reason = window.prompt("댓글 삭제 사유를 입력해 주세요.");
+    if (!reason?.trim()) return;
+    await deleteAdminCheckinComment(comment.commentId, reason.trim());
+    setComments((current) => current.filter((item) => item.commentId !== comment.commentId));
+    setCheckin((current) => current ? { ...current, commentCount: Math.max(0, current.commentCount - 1) } : current);
+  }
+
+  async function removeCheckin() {
+    const reason = window.prompt("체크인 삭제 사유를 입력해 주세요.");
+    if (!reason?.trim() || !window.confirm("이 체크인을 삭제할까요?")) return;
+    await deleteAdminCheckin(checkInId, reason.trim());
+    window.location.assign("/checkins");
+  }
+
   if (loading) return <div className="rounded-2xl border border-slate-200 bg-white p-10 text-center text-sm text-slate-500">체크인 상세를 불러오는 중...</div>;
   if (!checkin) return <div><Link href="/checkins" className="mb-4 inline-flex items-center gap-2 text-sm font-semibold text-slate-600"><ArrowLeft size={16}/>체크인 목록</Link><p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700">{error || "체크인을 찾을 수 없습니다."}</p></div>;
 
   return <div className="space-y-5">
     <Link href="/checkins" className="inline-flex items-center gap-2 text-xs font-semibold text-slate-500 hover:text-slate-900"><ArrowLeft size={15}/>체크인 목록</Link>
     <PageHeader eyebrow={`체크인 #${checkin.checkInId}`} title={checkin.nickname || `회원 #${checkin.userId ?? "—"}`} description={`${checkin.goalTitle || "목표 미지정"}${checkin.actionTitle ? ` · ${checkin.actionTitle}` : ""} · ${dateLabel(checkin.checkinTime || checkin.checkinDate)}`} />
+    <div className="flex justify-end"><button onClick={removeCheckin} className="inline-flex items-center gap-2 rounded-lg border border-rose-200 px-3 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-50"><Trash2 size={14}/>체크인 삭제</button></div>
     {error && <p role="alert" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">{error}</p>}
     <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
       <div className="flex flex-wrap items-center gap-3 text-xs text-slate-500">
@@ -54,6 +73,10 @@ export default function CheckinDetailPage({ checkInId }: { checkInId: number }) 
       </div>
       <p className="mt-5 whitespace-pre-wrap text-sm leading-6 text-slate-800">{checkin.note || "내용이 없습니다."}</p>
       {checkin.proofImageUrl && <a href={checkin.proofImageUrl} target="_blank" rel="noreferrer" className="mt-4 inline-block"><img src={checkin.proofImageUrl} alt="체크인 인증 사진" className="max-h-96 max-w-full rounded-xl border border-slate-200 object-contain"/></a>}
+    </section>
+    <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+      <h2 className="mb-3 flex items-center gap-2 text-sm font-bold text-slate-900"><MessageSquare size={16}/>댓글 <span className="ml-auto text-xs text-slate-400">{comments.length}건</span></h2>
+      {comments.length ? <div className="divide-y divide-slate-100">{comments.map((comment) => <article key={comment.commentId} className="flex items-start gap-3 py-3 first:pt-0 last:pb-0"><div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-2"><span className="text-xs font-bold text-slate-800">{comment.nickname || `회원 #${comment.userId}`}</span><time className="text-[10px] text-slate-400">{dateLabel(comment.createdAt)}</time></div><p className="mt-1 whitespace-pre-wrap text-sm leading-5 text-slate-700">{comment.content}</p></div><button onClick={() => void removeComment(comment)} aria-label="댓글 삭제" title="댓글 삭제" className="rounded-lg p-2 text-slate-400 hover:bg-rose-50 hover:text-rose-700"><Trash2 size={14}/></button></article>)}</div> : <p className="py-4 text-center text-xs text-slate-400">댓글이 없습니다.</p>}
     </section>
     <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
       <h2 className="mb-3 flex items-center gap-2 text-sm font-bold text-slate-900"><Flag size={16}/>신고와 처리 기록 <span className="ml-auto text-xs text-slate-400">{reports.length}건</span></h2>

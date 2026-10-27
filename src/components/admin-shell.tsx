@@ -89,6 +89,7 @@ const menuList: MenuItem[] = [
     icon: Megaphone,
     subItems: [
       { label: "푸시 알림 발송", href: "/push" },
+      { label: "체크인 자동 안내", href: "/push/rules" },
     ],
   },
   {
