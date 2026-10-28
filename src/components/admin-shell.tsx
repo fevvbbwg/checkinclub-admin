@@ -6,16 +6,17 @@ import { usePathname, useRouter } from "next/navigation";
 import {
   ChevronDown,
   ChevronRight,
-  CarFront,
   FileSpreadsheet,
   FolderKanban,
   LayoutDashboard,
   LogOut,
   Megaphone,
   Menu,
+  Moon,
   Inbox,
   Settings,
   ShieldCheck,
+  Sun,
   Trophy,
   Users,
   X,
@@ -140,11 +141,25 @@ export function AdminShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const [collapsed, setCollapsed] = useState(false);
+  const [darkMode, setDarkMode] = useState(false);
   const [openSubmenu, setOpenSubmenu] = useState<string | null>("2. 권한 & 인증");
   const [mobileMenuPath, setMobileMenuPath] = useState<string | null>(null);
   const mobileMenuOpen = mobileMenuPath === pathname;
   const authReady = useSyncExternalStore(subscribeToHydration, getHydratedSnapshot, getServerHydratedSnapshot);
   const authenticated = useSyncExternalStore(subscribeToAuth, getAuthSnapshot, getServerAuthSnapshot);
+
+  useEffect(() => {
+    const isDark = localStorage.getItem("admin-theme") === "dark";
+    document.documentElement.dataset.theme = isDark ? "dark" : "light";
+    setDarkMode(isDark);
+  }, []);
+
+  const toggleTheme = () => {
+    const nextTheme = darkMode ? "light" : "dark";
+    document.documentElement.dataset.theme = nextTheme;
+    localStorage.setItem("admin-theme", nextTheme);
+    setDarkMode(nextTheme === "dark");
+  };
 
   useEffect(() => {
     if (authReady && pathname !== "/login" && pathname !== "/dashboard-preview" && !authenticated) {
@@ -181,7 +196,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
   };
 
   return (
-      <main className="min-h-screen min-w-0 bg-white font-sans text-slate-900 antialiased">
+      <main className="min-h-screen min-w-0 bg-white text-slate-900 antialiased">
         <div className="flex min-h-screen min-w-0">
           {/* LuckyStrike 다크 사이드바 */}
           <aside
@@ -200,21 +215,19 @@ export function AdminShell({ children }: { children: ReactNode }) {
                     >
                       <Menu size={20} />
                     </button>
-                    <span className="flex h-9 w-9 items-center justify-center rounded-xl border border-rose-400/30 bg-rose-500/15 text-rose-300 shadow-inner">
-                      <CarFront size={21} strokeWidth={2.1} aria-hidden="true" />
-                    </span>
-                    <span className="flex flex-col text-[13px] font-black leading-[1.05] tracking-[0.08em] text-white">
-                      <span>CHECK-IN</span>
-                      <span className="mt-0.5 text-rose-300">CLUB</span>
+                    <CheckInClubMark sizeClass="h-9 w-9" />
+                    <span className="text-[15px] font-extrabold tracking-tight text-white">
+                      <span>CheckIn</span><span className="text-rose-300">Club</span>
                     </span>
                   </div>
               ) : (
                   <button
                       onClick={() => setCollapsed(!collapsed)}
-                      className="mx-auto text-slate-400 hover:text-white transition"
+                      className="mx-auto rounded-xl transition hover:scale-105"
                       title="사이드바 펼치기"
+                      aria-label="사이드바 펼치기"
                   >
-                    <Menu size={20} />
+                    <CheckInClubMark sizeClass="h-9 w-9" />
                   </button>
               )}
             </div>
@@ -335,18 +348,28 @@ export function AdminShell({ children }: { children: ReactNode }) {
         <button type="button" onClick={() => setMobileMenuPath(pathname)} className="inline-flex size-10 shrink-0 items-center justify-center rounded-lg text-slate-600 transition hover:bg-slate-100 lg:hidden" aria-label="관리자 메뉴 열기" aria-expanded={mobileMenuOpen} aria-controls="mobile-admin-navigation">
                   <Menu size={21} />
                 </button>
-                <span className="flex h-8 w-8 items-center justify-center rounded-full border border-rose-200 bg-rose-50 text-rose-600">
-                  <CarFront size={18} strokeWidth={2.1} aria-hidden="true" />
-                </span>
-                <span className="truncate">CheckInClub Admin</span>
+                <CheckInClubMark sizeClass="h-8 w-8" />
+                <span className="truncate"><span className="text-rose-600">CheckIn</span><span className="text-slate-900">Club</span><span className="ml-1.5 text-slate-500">Admin</span></span>
               </div>
-
+              <button type="button" onClick={toggleTheme} className="inline-flex shrink-0 items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-100" aria-label={darkMode ? "라이트 모드로 전환" : "다크 모드로 전환"} title={darkMode ? "라이트 모드로 전환" : "다크 모드로 전환"}>
+                {darkMode ? <Sun size={17} aria-hidden="true" /> : <Moon size={17} aria-hidden="true" />}
+                <span>{darkMode ? "라이트 모드" : "다크 모드"}</span>
+              </button>
             </header>
 
             <div className="min-w-0 flex-1 p-4 sm:p-6 lg:p-8">{children}</div>
           </div>
         </div>
       </main>
+  );
+}
+
+function CheckInClubMark({ sizeClass }: { sizeClass: string }) {
+  return (
+    <span className={`relative isolate inline-flex ${sizeClass} shrink-0 items-center justify-center rounded-[30%] bg-gradient-to-br from-rose-500 to-red-500 text-white shadow-[0_4px_12px_rgba(244,63,94,0.28)]`}>
+      <span aria-hidden="true" className="absolute -inset-[18%] -z-10 rounded-full bg-rose-300/25 blur-[5px]" />
+      <svg viewBox="0 0 64 64" className="h-[62%] w-[62%]" fill="none" aria-hidden="true"><path d="m17 33 11 11 21-24" stroke="currentColor" strokeWidth="7" strokeLinecap="round" strokeLinejoin="round" /></svg>
+    </span>
   );
 }
 
@@ -360,8 +383,8 @@ function MobileAdminDrawer({ onClose, onLogout }: { onClose: () => void; onLogou
       <aside id="mobile-admin-navigation" className="absolute inset-y-0 left-0 flex w-[min(20rem,88vw)] max-w-full flex-col bg-[#0F172A] text-slate-300 shadow-2xl">
         <div className="flex h-16 shrink-0 items-center justify-between border-b border-slate-800 px-4">
           <div className="flex items-center gap-3">
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl border border-rose-400/30 bg-rose-500/15 text-rose-300"><CarFront size={21} strokeWidth={2.1} aria-hidden="true" /></span>
-            <span className="flex flex-col text-[13px] font-black leading-[1.05] tracking-[0.08em] text-white"><span>CHECK-IN</span><span className="mt-0.5 text-rose-300">CLUB</span></span>
+            <CheckInClubMark sizeClass="h-9 w-9" />
+            <span className="text-[15px] font-extrabold tracking-tight text-white"><span>CheckIn</span><span className="text-rose-300">Club</span></span>
           </div>
           <button type="button" onClick={onClose} className="rounded-lg p-2 text-slate-400 hover:bg-slate-800 hover:text-white" aria-label="메뉴 닫기"><X size={20} /></button>
         </div>
