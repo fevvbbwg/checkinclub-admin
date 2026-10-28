@@ -463,7 +463,12 @@ export async function getAdminRecords(type: string, search = "", signal?: AbortS
   return records;
 }
 
-export async function watchAdminRecordEvents(_type: string, onChange: () => void, signal: AbortSignal) {
+export async function watchAdminRecordEvents(
+  _type: string,
+  onChange: () => void,
+  signal: AbortSignal,
+  onConnectionChange?: (connected: boolean) => void,
+) {
   let retryDelay = 1000;
   let refreshTimer: number | undefined;
   const scheduleRefresh = () => {
@@ -502,6 +507,7 @@ export async function watchAdminRecordEvents(_type: string, onChange: () => void
       });
 
       if (response.status === 401) {
+        onConnectionChange?.(false);
         localStorage.removeItem("accessToken");
         if (window.location.pathname !== "/login") window.location.assign("/login");
         return;
@@ -509,13 +515,17 @@ export async function watchAdminRecordEvents(_type: string, onChange: () => void
       if (!response.ok || !response.body) throw new Error(`실시간 연결 오류: ${response.status}`);
 
       retryDelay = 1000;
+      onConnectionChange?.(true);
       const reader = response.body.getReader();
       const decoder = new TextDecoder();
       let buffer = "";
 
       while (!signal.aborted) {
         const { value, done } = await reader.read();
-        if (done) break;
+        if (done) {
+          onConnectionChange?.(false);
+          break;
+        }
         buffer += decoder.decode(value, { stream: true });
         const events = buffer.split(/\r?\n\r?\n/);
         buffer = events.pop() ?? "";
@@ -526,6 +536,7 @@ export async function watchAdminRecordEvents(_type: string, onChange: () => void
       }
     } catch {
       if (signal.aborted) return;
+      onConnectionChange?.(false);
     }
 
     if (signal.aborted) return;

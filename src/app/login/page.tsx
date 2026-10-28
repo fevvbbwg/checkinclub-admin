@@ -1,12 +1,10 @@
 "use client";
 
 import { type FormEvent, useState } from "react";
-import { useRouter } from "next/navigation";
 import { getDashboardSummary } from "@/services/adminApi";
 import { login } from "@/services/auth";
 
 export default function LoginPage() {
-  const router = useRouter();
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
@@ -29,7 +27,7 @@ export default function LoginPage() {
       });
 
       localStorage.setItem("accessToken", accessToken);
-      router.replace("/dashboard");
+      window.location.replace("/dashboard");
     } catch (cause) {
       const message = cause instanceof Error ? cause.message : "로그인에 실패했습니다.";
       setError(message.includes("403") ? "관리자 권한이 있는 계정으로 로그인해 주세요." : message);
