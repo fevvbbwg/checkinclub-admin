@@ -136,8 +136,8 @@ export default function DashboardPage({ preview = false }: { preview?: boolean }
             setOperationsError(true);
           }
           if (systemResult.status === "fulfilled") setSystem(systemResult.value);
-          if (systemErrorsResult.status === "fulfilled") setSystemErrors(systemErrorsResult.value.filter((record) => record.status === "OPEN"));
           else setSystem(null);
+          if (systemErrorsResult.status === "fulfilled") setSystemErrors(systemErrorsResult.value.filter((record) => record.status === "OPEN"));
         })
         .finally(() => { if (active && !requestController.signal.aborted) setLoading(false); });
     };

@@ -15,9 +15,12 @@ export default function SystemStatusPage() {
     setLoading(true);
     setError("");
     try {
-      const [systemStatus, errors] = await Promise.all([getAdminSystemStatus(signal), getAdminSystemErrors(signal)]);
-      setStatus(systemStatus);
-      setRecentErrors(errors);
+      const [systemResult, errorsResult] = await Promise.allSettled([getAdminSystemStatus(signal), getAdminSystemErrors(signal)]);
+      if (signal?.aborted) return;
+      if (systemResult.status === "fulfilled") setStatus(systemResult.value);
+      else throw systemResult.reason;
+      setRecentErrors(errorsResult.status === "fulfilled" ? errorsResult.value : []);
+      if (errorsResult.status === "rejected") setError("시스템 상태는 확인했지만 오류 기록은 불러오지 못했습니다.");
     } catch (cause) {
       if (!signal?.aborted) setError(cause instanceof Error ? cause.message : "시스템 상태를 불러오지 못했습니다.");
     } finally {
@@ -32,8 +35,14 @@ export default function SystemStatusPage() {
       controller?.abort();
       controller = new AbortController();
       const request = controller;
-      Promise.all([getAdminSystemStatus(request.signal), getAdminSystemErrors(request.signal)])
-        .then(([value, errors]) => { if (active && !request.signal.aborted) { setStatus(value); setRecentErrors(errors); setError(""); } })
+      Promise.allSettled([getAdminSystemStatus(request.signal), getAdminSystemErrors(request.signal)])
+        .then(([statusResult, errorsResult]) => {
+          if (!active || request.signal.aborted) return;
+          if (statusResult.status === "rejected") throw statusResult.reason;
+          setStatus(statusResult.value);
+          setRecentErrors(errorsResult.status === "fulfilled" ? errorsResult.value : []);
+          setError(errorsResult.status === "rejected" ? "시스템 상태는 확인했지만 오류 기록은 불러오지 못했습니다." : "");
+        })
         .catch((cause) => {
           if (active && !request.signal.aborted) setError(cause instanceof Error ? cause.message : "시스템 상태를 불러오지 못했습니다.");
         })
