@@ -44,9 +44,13 @@ export default function CheckinDetailPage({ checkInId }: { checkInId: number }) 
   async function removeComment(comment: AdminCheckInComment) {
     const reason = window.prompt("댓글 삭제 사유를 입력해 주세요.");
     if (!reason?.trim()) return;
-    await deleteAdminCheckinComment(comment.commentId, reason.trim());
-    setComments((current) => current.filter((item) => item.commentId !== comment.commentId));
-    setCheckin((current) => current ? { ...current, commentCount: Math.max(0, current.commentCount - 1) } : current);
+    try {
+      await deleteAdminCheckinComment(comment.commentId, reason.trim());
+      setComments((current) => current.filter((item) => item.commentId !== comment.commentId));
+      setCheckin((current) => current ? { ...current, commentCount: Math.max(0, current.commentCount - 1) } : current);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "댓글을 삭제하지 못했습니다.");
+    }
   }
 
   async function removeCheckin() {

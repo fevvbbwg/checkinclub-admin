@@ -44,11 +44,13 @@ export default function UsersPage() {
 
   async function handleDelete(user: AdminUser) {
     if (!window.confirm(`${user.nickname} 회원을 삭제할까요? 이 작업은 되돌릴 수 없습니다.`)) return;
+    const reason = window.prompt("회원 삭제 사유를 입력해 주세요.");
+    if (!reason?.trim()) return;
 
     setDeleting(true);
     setError("");
     try {
-      await deleteAdminUser(user.id);
+      await deleteAdminUser(user.id, reason.trim());
       setUsers((current) => current.filter((item) => item.id !== user.id));
       setTotalUsers((count) => Math.max(0, count - 1));
       setSelectedUser(null);
@@ -60,10 +62,12 @@ export default function UsersPage() {
   }
 
   async function handleStatus(user: AdminUser, status: "ACTIVE" | "SUSPENDED") {
+    const reason = window.prompt(status === "SUSPENDED" ? "회원 정지 사유를 입력해 주세요." : "회원 활성화 사유를 입력해 주세요.");
+    if (!reason?.trim()) return;
     setUpdatingStatus(true);
     setError("");
     try {
-      const updated = await updateAdminUserStatus(user.id, status);
+      const updated = await updateAdminUserStatus(user.id, status, reason.trim());
       setUsers((current) => current.map((item) => item.id === updated.id ? updated : item));
       setSelectedUser(updated);
     } catch (cause) {

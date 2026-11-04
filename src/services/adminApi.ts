@@ -310,8 +310,8 @@ export async function getAdminUserGoalHistory(userId: number, signal?: AbortSign
   return response.data;
 }
 
-export async function deleteAdminUser(userId: number) {
-    return fetchApi<{ data: null }>(`/api/admin/users/${userId}`, { method: "DELETE" });
+export async function deleteAdminUser(userId: number, reason: string) {
+    return fetchApi<{ data: null }>(`/api/admin/users/${userId}`, { method: "DELETE", body: JSON.stringify({ reason }) });
 }
 
 export async function getAdminUserDataExport(userId: number) {
@@ -319,20 +319,25 @@ export async function getAdminUserDataExport(userId: number) {
   return response.data;
 }
 
-export async function fulfillAdminDeletionRequest(requestId: number) {
-  const response = await fetchApi<{ data: AdminRecord }>(`/api/admin/records/${requestId}/fulfill-deletion`, { method: "DELETE" });
+export async function fulfillAdminDeletionRequest(requestId: number, reason: string) {
+  const response = await fetchApi<{ data: AdminRecord }>(`/api/admin/records/${requestId}/fulfill-deletion`, { method: "DELETE", body: JSON.stringify({ reason }) });
   return response.data;
 }
 
-export async function createAdminUser(input: { username: string; email: string; nickname: string; password: string }) {
+export async function createAdminUser(input: { username: string; email: string; nickname: string; password: string; role?: "ROLE_ADMIN" | "ROLE_ADMIN_READ_ONLY" }) {
     const response = await fetchApi<{ data: AdminUser }>("/api/admin/users", { method: "POST", body: JSON.stringify(input) });
     return response.data;
 }
 
-export async function updateAdminUserStatus(userId: number, status: "ACTIVE" | "SUSPENDED") {
+export async function updateAdminUserRole(userId: number, role: "ROLE_ADMIN" | "ROLE_ADMIN_READ_ONLY", reason: string) {
+  const response = await fetchApi<{ data: AdminUser }>(`/api/admin/users/${userId}/role`, { method: "PATCH", body: JSON.stringify({ role, reason }) });
+  return response.data;
+}
+
+export async function updateAdminUserStatus(userId: number, status: "ACTIVE" | "SUSPENDED", reason: string) {
     const response = await fetchApi<{ data: AdminUser }>(`/api/admin/users/${userId}/status`, {
         method: "PATCH",
-        body: JSON.stringify({ status }),
+        body: JSON.stringify({ status, reason }),
     });
     return response.data;
 }

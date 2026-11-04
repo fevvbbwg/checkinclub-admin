@@ -36,8 +36,10 @@ export default function SuspendedUsersPage() {
   }, [search, users]);
 
   async function restore(user: AdminUser) {
+    const reason = window.prompt("회원 활성화 사유를 입력해 주세요.");
+    if (!reason?.trim()) return;
     try {
-      await updateAdminUserStatus(user.id, "ACTIVE");
+      await updateAdminUserStatus(user.id, "ACTIVE", reason.trim());
       setUsers((current) => current.filter((item) => item.id !== user.id));
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "회원 상태를 변경하지 못했습니다.");

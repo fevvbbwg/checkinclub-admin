@@ -119,9 +119,11 @@ export function AdminRecordsPage({ type, eyebrow, title, description, canCreate 
 
   async function fulfillDeletion(record: AdminRecord) {
     if (!record.relatedId || !window.confirm(`회원 #${record.relatedId}의 계정을 영구 삭제할까요? 회원이 직접 접수한 요청인지 확인한 뒤 실행하세요.`)) return;
+    const reason = window.prompt("탈퇴 처리 사유를 입력해 주세요.");
+    if (!reason?.trim()) return;
     try {
       setError("");
-      const updated = await fulfillAdminDeletionRequest(record.id);
+      const updated = await fulfillAdminDeletionRequest(record.id, reason.trim());
       setRecords((current) => current.map((item) => item.id === updated.id ? updated : item));
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "탈퇴 요청을 처리하지 못했습니다.");

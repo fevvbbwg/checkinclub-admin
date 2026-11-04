@@ -170,7 +170,7 @@ export function AdminInboxPage() {
         assignee: draftAssignees[record.id] ?? record.assignee ?? "",
         content: appendActionNote(record, `탈퇴 처리 사유: ${note}`),
       });
-      const updated = await fulfillAdminDeletionRequest(record.id);
+      const updated = await fulfillAdminDeletionRequest(record.id, note);
       setRecords((current) => current.map((item) => item.id === updated.id ? updated : item));
       setNotes((current) => ({ ...current, [record.id]: "" }));
       setDraftStatuses((current) => ({ ...current, [record.id]: updated.status }));
@@ -223,7 +223,7 @@ export function AdminInboxPage() {
         content: appendActionNote(record, `회원 조치 시작 · 회원 #${target[1]} · 사유: ${note}`),
       });
       setRecords((current) => current.map((item) => item.id === started.id ? started : item));
-      await updateAdminUserStatus(Number(target[1]), "SUSPENDED");
+      await updateAdminUserStatus(Number(target[1]), "SUSPENDED", note);
       const updated = await updateAdminRecord(record.id, {
         status: "RESOLVED",
         assignee: draftAssignees[record.id] ?? record.assignee ?? "",
