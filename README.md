@@ -1,36 +1,85 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# CheckInClub Admin
 
-## Getting Started
+**사용자 앱에서 일어난 일을 운영자가 확인하고 조치하는 관리자 웹**
 
-First, run the development server:
+CheckInClub은 목표를 세우고 체크인하며 크루와 함께 달리는 서비스입니다. 이 저장소는 그 활동을 운영하는 관리자 화면입니다. 신고와 회원 요청을 한곳에서 처리하고, 체크인·크루·통계를 원본 데이터와 연결해 보여줍니다.
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+| 함께 보는 저장소 | 역할 |
+| --- | --- |
+| [사용자 앱](https://github.com/fevvbbwg/checkinclub-app) | 목표·체크인·크루 활동을 만드는 Expo 앱 |
+| [백엔드](https://github.com/fevvbbwg/checkinclub-backend) | 사용자 및 관리자 API, 인증, 데이터 저장, 변경 알림 |
+
+## 화면으로 보기
+
+### 1. 운영 대시보드
+
+![운영 대시보드: 미처리 신고와 회원 요청, 최근 운영 현황](docs/portfolio/admin-dashboard.jpg)
+
+운영자가 접속하자마자 미처리 신고, 회원 요청, 앱 의견과 최근 활동을 확인하는 첫 화면입니다. 숫자를 보여주는 데 그치지 않고 관련 처리 화면으로 이동하도록 구성했습니다. 화면의 수치는 촬영 당시 테스트 데이터입니다.
+
+### 2. 신고·요청 통계
+
+![신고·요청 통계: 기간별 운영 지표와 일별 추이](docs/portfolio/admin-report-stats.jpg)
+
+기간을 바꿔 신고 접수와 처리 현황을 비교합니다. 처리되지 않은 신고와 반복 신고 대상을 따로 보아 운영자가 우선순위를 정할 수 있게 했습니다. 스크린샷은 개발 환경의 예시 데이터입니다.
+
+## 사용자 앱과 이어지는 흐름
+
+사용자가 목표를 정하고 체크인한 뒤 피드에서 반응하거나 신고하면, 운영자는 변경된 기록을 확인하고 필요한 조치를 남깁니다.
+
+```mermaid
+flowchart LR
+    U[사용자 앱<br/>목표·체크인] --> F[피드·크루 활동]
+    F --> R[신고·회원 요청]
+    U --> S[서버에 저장]
+    F --> S
+    R --> S
+    S --> A[관리자 대시보드·처리함]
+    A --> O[조회·검토·조치]
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+앱의 화면별 예시는 [사용자 앱 포트폴리오](https://github.com/fevvbbwg/checkinclub-app#실제-앱-화면)에서 볼 수 있습니다. 아래는 변경이 관리자 웹까지 전달되는 기술 흐름입니다.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+```mermaid
+flowchart LR
+    A[사용자 앱<br/>체크인·반응·신고] --> B[Spring Boot API]
+    B --> C[(PostgreSQL)]
+    B --> D[변경 알림 SSE]
+    D --> E[관리자 웹]
+    E -->|관련 API 재조회| B
+    E -->|검토·조치| B
+```
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+앱의 변경 요청이 저장되면 서버가 변경 유형과 ID를 SSE로 알립니다. 관리자 웹은 해당 API를 다시 조회해 목록과 대시보드를 갱신합니다. SSE 자체에 회원 정보나 전체 데이터를 실어 보내지 않고, 조회 권한과 화면 상태는 API에서 다시 확인합니다. 일부 화면은 새로고침이나 재조회가 필요할 수 있어 모든 화면의 즉시 갱신을 보장하는 구조로 소개하지 않습니다.
 
-## Learn More
+## 구현 범위
 
-To learn more about Next.js, take a look at the following resources:
+| 영역 | 화면에서 하는 일 |
+| --- | --- |
+| 운영 대시보드·통합 처리함 | 신고, 회원 요청, 앱 의견과 운영 지표 확인 |
+| 회원·권한 | 회원 상태와 요청 조회, 관리자 계정·권한 관리 |
+| 피드·체크인·크루 | 체크인 상세와 신고 확인, 크루 및 참여 활동 조회 |
+| 목표·레이스 | 목표 진행과 관련 운영 데이터 확인 |
+| 알림 운영 | 대상별 발송 화면과 자동 안내 규칙 관리 |
+| 통계·시스템 | 기간별 통계, 관리자 조치 기록과 시스템 상태 확인 |
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+관리자 인증은 백엔드의 권한 검사를 거칩니다. 조회 오류와 연결 상태는 화면에 표시해 운영자가 빈 데이터와 서버 오류를 구분할 수 있게 했습니다.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## 기술과 실행
 
-## Deploy on Vercel
+Next.js 16 · React 19 · TypeScript · Tailwind CSS · Spring Boot API 연동
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+```bash
+npm ci
+# .env.local에 NEXT_PUBLIC_API_BASE_URL=http://localhost:8082 설정
+npm run dev
+```
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+기본 개발 주소는 `http://localhost:3000`입니다. 다른 포트를 쓰려면 `npm run dev -- -p 3001`로 실행합니다. 로그인과 데이터 조회에는 백엔드와 PostgreSQL이 필요합니다. 관리자 계정은 저장소에 포함하지 않습니다.
+
+## 더 자세한 자료
+
+- [서버의 데이터 소유와 실시간 갱신 흐름](docs/portfolio/architecture.md)
+- [관리자 기능 정리](docs/관리자페이지-기능정리.md)
+
+이 저장소는 로컬 시연 기준으로 정리했습니다. 화면 예시는 실제 운영 성과 수치가 아니며, 설계 문서의 제안 항목은 구현 완료 기능과 구분해 읽어주세요.
