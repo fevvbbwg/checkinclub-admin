@@ -23,6 +23,7 @@ export interface AdminUser {
     nickname: string;
     role: string;
     status: string;
+    testAccount: boolean;
     exp: number;
     pt: number;
     vehicleLevel: number;
@@ -44,6 +45,13 @@ export interface AdminCrew {
     status: string;
     endDate: string | null;
     createdAt: string | null;
+}
+
+export interface AdminCrewOverview {
+  crewId: number;
+  recentCheckins: number;
+  activeMembers: number;
+  openReports: number;
 }
 
 export interface AdminCrewMembership {
@@ -150,6 +158,10 @@ export interface AdminAiStatus {
   acceptanceRate: number | null;
   acceptedCount: number;
   rejectedCount: number;
+  pendingCount: number;
+  recordedCalls7d: number;
+  activeUsers7d: number;
+  averageLatencyMs7d: number | null;
 }
 
 export interface AdminGoal {
@@ -334,6 +346,22 @@ export async function updateAdminUserRole(userId: number, role: "ROLE_ADMIN" | "
   return response.data;
 }
 
+export async function updateAdminTestAccount(userId: number, testAccount: boolean, reason: string) {
+  const response = await fetchApi<{ data: AdminUser }>(`/api/admin/users/${userId}/test-account`, {
+    method: "PATCH",
+    body: JSON.stringify({ testAccount, reason }),
+  });
+  return response.data;
+}
+
+export async function revokeAdminSessions(userId: number, reason: string) {
+  const response = await fetchApi<{ data: { username: string; currentSessionRevoked: boolean } }>(`/api/admin/users/${userId}/sessions/revoke`, {
+    method: "POST",
+    body: JSON.stringify({ reason }),
+  });
+  return response.data;
+}
+
 export async function updateAdminUserStatus(userId: number, status: "ACTIVE" | "SUSPENDED", reason: string) {
     const response = await fetchApi<{ data: AdminUser }>(`/api/admin/users/${userId}/status`, {
         method: "PATCH",
@@ -360,6 +388,11 @@ export async function getAdminCrews(search = "", page = 0, size = 100, signal?: 
     return response.data;
 }
 
+export async function getAdminCrewOverview(signal?: AbortSignal) {
+  const response = await fetchApi<{ data: AdminCrewOverview[] }>("/api/admin/crews/overview", { signal });
+  return response.data;
+}
+
 export async function getAdminCrewDetails(crewId: number, signal?: AbortSignal) {
   const response = await fetchApi<{ data: AdminCrewDetail }>(`/api/admin/crews/${crewId}/details`, { signal });
   return response.data;
@@ -376,8 +409,8 @@ export async function getAdminCrewNotices(crewId: number, signal?: AbortSignal) 
 }
 
 export async function getAdminCrewFeeds(crewId: number, page = 0, size = 20, signal?: AbortSignal) {
-  const response = await fetchApi<ApiPage<AdminCrewFeed>>(`/api/crew/${crewId}/feeds?page=${page}&size=${size}`, { signal });
-  return response;
+  const response = await fetchApi<{ data: ApiPage<AdminCrewFeed> }>(`/api/admin/crews/${crewId}/feeds?page=${page}&size=${size}`, { signal });
+  return response.data;
 }
 
 export async function deleteAdminCrew(crewId: number) {
@@ -536,7 +569,7 @@ export async function watchAdminRecordEvents(
         buffer = events.pop() ?? "";
 
         for (const event of events) {
-          if (/^event:\s*record-changed\s*$/m.test(event)) scheduleRefresh();
+          if (/^event:\s*(record-changed|ready)\s*$/m.test(event)) scheduleRefresh();
         }
       }
     } catch {
@@ -586,6 +619,12 @@ export async function getAdminStatsAnalytics(from: string, to: string, signal?: 
   return response.data;
 }
 
+export async function getAdminDailyCheckins(from: string, to: string, signal?: AbortSignal) {
+  const params = new URLSearchParams({ from, to });
+  const response = await fetchApi<{ data: { dailyTrend: { date: string; checkins: number }[] } }>(`/api/admin/stats/checkins/daily?${params}`, { signal });
+  return response.data.dailyTrend;
+}
+
 export async function getAdminPushReadiness(signal?: AbortSignal) {
   const response = await fetchApi<{ data: AdminPushReadiness }>("/api/admin/push/readiness", { signal });
   return response.data;
@@ -597,7 +636,7 @@ export async function sendAdminPush(title: string, body: string, deepLink = "", 
   testOnly?: boolean;
   testUserId?: number;
 } = {}) {
-  const response = await fetchApi<{ data: { recipientCount: number }; message: string }>("/api/admin/push/send", {
+  const response = await fetchApi<{ data: { recipientCount: number; acceptedCount: number; failedCount: number }; message: string }>("/api/admin/push/send", {
     method: "POST",
     body: JSON.stringify({ title, body, deepLink, ...options }),
   });
