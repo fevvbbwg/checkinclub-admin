@@ -547,7 +547,11 @@ export async function watchAdminRecordEvents(
       if (response.status === 401) {
         onConnectionChange?.(false);
         localStorage.removeItem("accessToken");
-        if (window.location.pathname !== "/login") window.location.assign("/login");
+        if (window.location.pathname !== "/login") {
+          // A full reload clears authenticated client state after token expiration.
+          // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+          window.location.assign("/login");
+        }
         return;
       }
       if (!response.ok || !response.body) throw new Error(`실시간 연결 오류: ${response.status}`);

@@ -1,6 +1,8 @@
 "use client";
 
 import Link from "next/link";
+import Image from "next/image";
+import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { ArrowLeft, ArrowUpRight, Flag, Heart, MessageSquare, Trash2 } from "lucide-react";
 import { PageHeader } from "@/components/admin-shell";
@@ -13,6 +15,7 @@ function dateLabel(value: string | null) {
 }
 
 export default function CheckinDetailPage({ checkInId }: { checkInId: number }) {
+  const router = useRouter();
   const [checkin, setCheckin] = useState<AdminCheckIn | null>(null);
   const [reports, setReports] = useState<AdminRecord[]>([]);
   const [comments, setComments] = useState<AdminCheckInComment[]>([]);
@@ -71,7 +74,7 @@ export default function CheckinDetailPage({ checkInId }: { checkInId: number }) 
     const reason = window.prompt("체크인 삭제 사유를 입력해 주세요.");
     if (!reason?.trim() || !window.confirm("이 체크인을 삭제할까요?")) return;
     setBusy(true);
-    try { await deleteAdminCheckin(checkInId, reason.trim()); window.location.assign("/checkins"); }
+    try { await deleteAdminCheckin(checkInId, reason.trim()); router.push("/checkins"); }
     catch (cause) { setError(cause instanceof Error ? cause.message : "체크인을 삭제하지 못했습니다."); }
     finally { setBusy(false); }
   }
@@ -92,7 +95,7 @@ export default function CheckinDetailPage({ checkInId }: { checkInId: number }) 
         {checkin.userId && <Link href={`/users/${checkin.userId}`} className="ml-auto inline-flex items-center gap-1 font-semibold text-blue-700">회원 상세 <ArrowUpRight size={13}/></Link>}
       </div>
       <p className="mt-5 whitespace-pre-wrap text-sm leading-6 text-slate-800">{checkin.note || "내용이 없습니다."}</p>
-      {checkin.proofImageUrl && <a href={checkin.proofImageUrl} target="_blank" rel="noreferrer" className="mt-4 inline-block"><img src={checkin.proofImageUrl} alt="체크인 인증 사진" className="max-h-96 max-w-full rounded-xl border border-slate-200 object-contain"/></a>}
+      {checkin.proofImageUrl && <a href={checkin.proofImageUrl} target="_blank" rel="noreferrer" className="mt-4 inline-block"><Image unoptimized width={800} height={600} src={checkin.proofImageUrl} alt="체크인 인증 사진" className="max-h-96 max-w-full rounded-xl border border-slate-200 object-contain"/></a>}
     </section>
     <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
       <h2 className="mb-3 flex items-center gap-2 text-sm font-bold text-slate-900"><MessageSquare size={16}/>댓글 <span className="ml-auto text-xs text-slate-400">{comments.length}건</span></h2>

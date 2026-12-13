@@ -31,6 +31,8 @@ export async function fetchApi<T>(endpoint: string, options: RequestInit = {}): 
         if (response.status === 401 && typeof window !== "undefined" && !isLoginRequest) {
             localStorage.removeItem("accessToken");
             if (window.location.pathname !== "/login") {
+                // A full reload clears authenticated client state after token expiration.
+                // eslint-disable-next-line @next/next/no-location-assign-relative-destination
                 window.location.assign("/login");
             }
         }

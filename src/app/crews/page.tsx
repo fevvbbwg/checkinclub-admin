@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import Image from "next/image";
 import { PageHeader } from "@/components/admin-shell";
 import { deleteAdminCrew, getAdminCrews, getAdminCrewOverview, watchAdminRecordEvents, type AdminCrew, type AdminCrewOverview } from "@/services/adminApi";
 import { FolderKanban, Search, Trash2, Users, X } from "lucide-react";
@@ -72,7 +73,7 @@ export default function CrewsPage() {
               <div className="flex items-start justify-between gap-3">
                 <div className="flex items-center gap-3">
                   <div className="grid size-11 shrink-0 place-items-center overflow-hidden rounded-xl bg-slate-100 text-slate-500">
-                    {crew.coverImageUrl ? <img src={crew.coverImageUrl} alt="" className="size-full object-cover" /> : <FolderKanban size={20} />}
+                    {crew.coverImageUrl ? <Image unoptimized width={44} height={44} src={crew.coverImageUrl} alt="" className="size-full object-cover" /> : <FolderKanban size={20} />}
                   </div>
                   <div>
                     <h2 className="font-bold text-slate-900">{crew.name}</h2>
