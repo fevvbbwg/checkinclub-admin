@@ -6,14 +6,15 @@ param(
 $ErrorActionPreference = 'Stop'
 
 $AdminRoot = Split-Path -Parent $PSScriptRoot
-$BackendRoot = 'C:\Users\user\checkinclub_back_latest'
-$AppRoot = 'C:\Users\user\CheckInClub_FRONT_APP_latest'
+$BackendRoot = 'C:\Users\user\checkinclub_back'
+$AppRoot = 'C:\check_in_club_front_app_design_v4'
 $LogRoot = Join-Path $env:LOCALAPPDATA 'CheckInClub\logs'
-$BackendPort = 8092
+$BackendPort = 8082
 $AdminPort = 3001
 $MetroPort = 8081
-$AvdName = 'Pixel_5_API34'
+$AvdName = 'Pixel_5_Korean'
 $BackendJar = Join-Path $BackendRoot 'build\libs\CheckInClub_Back-0.0.1-SNAPSHOT.jar'
+$AppApk = Join-Path $AppRoot 'android\app\build\outputs\apk\debug\app-debug.apk'
 
 New-Item -ItemType Directory -Force -Path $LogRoot | Out-Null
 
@@ -152,7 +153,7 @@ if (-not $SkipMinio -and -not (Test-TcpPort '127.0.0.1' 9000)) {
 
 Write-Step 'Backend'
 if (-not (Test-TcpPort '127.0.0.1' $BackendPort)) {
-    Start-LoggedProcess 'backend' 'java.exe' @('-jar', $BackendJar, '--spring.profiles.active=local', "--server.port=$BackendPort") $BackendRoot | Out-Null
+    Start-LoggedProcess 'backend' 'java.exe' @('-jar', $BackendJar, '--spring.profiles.active=local') $BackendRoot | Out-Null
 }
 Wait-TcpPort '127.0.0.1' $BackendPort 120 'Spring Boot backend'
 Write-Host "Backend is ready at http://localhost:$BackendPort (database: check_in_club)." -ForegroundColor Green
@@ -160,7 +161,6 @@ Write-Host "Backend is ready at http://localhost:$BackendPort (database: check_i
 Write-Step 'Admin web'
 if (-not (Test-TcpPort '127.0.0.1' $AdminPort)) {
     $nextCli = Join-Path $AdminRoot 'node_modules\next\dist\bin\next'
-    $env:NEXT_PUBLIC_API_BASE_URL = "http://localhost:$BackendPort"
     Start-LoggedProcess 'admin' 'node.exe' @($nextCli, 'dev', '--webpack', '--hostname', '0.0.0.0', '--port', "$AdminPort") $AdminRoot | Out-Null
 }
 Wait-TcpPort '127.0.0.1' $AdminPort 90 'Admin Next.js'
@@ -196,28 +196,25 @@ if (-not $SkipEmulator) {
     $online = @($devices | Where-Object { $_ -match '^emulator-\d+\s+device(?:\s|$)' })
     if ($online.Count -eq 0) { throw 'Android emulator is not online.' }
     $serial = ($online[0] -split '\s+')[0]
-    # A running emulator can appear in adb before Android's package manager is ready.
-    # Wait on both new and reused emulators before querying/installing the app.
-    $appBootDeadline = (Get-Date).AddMinutes(3)
-    $appBooted = ''
-    do {
-        $appBooted = (& $adb -s $serial shell getprop sys.boot_completed 2>$null | Out-String).Trim()
-        if ($LASTEXITCODE -eq 0 -and $appBooted -eq '1') { break }
-        Start-Sleep -Seconds 3
-    } while ((Get-Date) -lt $appBootDeadline)
-    if ($appBooted -ne '1') { throw 'Android did not finish booting. The app was not installed or reset.' }
     Invoke-Adb $adb @('-s', $serial, 'reverse', "tcp:$MetroPort", "tcp:$MetroPort") | Out-Null
 
     if (-not (Test-TcpPort '127.0.0.1' $MetroPort)) {
         $expoCli = Join-Path $AppRoot 'node_modules\expo\bin\cli'
-        $env:EXPO_PUBLIC_API_URL = "http://10.0.2.2:$BackendPort"
+        $env:EXPO_PUBLIC_API_URL = 'http://10.0.2.2:8082'
         Start-LoggedProcess 'expo-metro' 'node.exe' @($expoCli, 'start', '--localhost', '--port', "$MetroPort") $AppRoot | Out-Null
     }
     Wait-TcpPort '127.0.0.1' $MetroPort 90 'Expo Metro'
 
-    $expoGo = & $adb -s $serial shell pm path host.exp.exponent
-    if (-not $expoGo) { throw 'Expo Go is not installed on the emulator.' }
-    Invoke-Adb $adb @('-s', $serial, 'shell', 'am', 'start', '-a', 'android.intent.action.VIEW', '-d', "exp://127.0.0.1:$MetroPort", '-p', 'host.exp.exponent') | Out-Null
+    $packageName = 'com.youngseojjang.CheckInClubFrontApp'
+    $installed = & $adb -s $serial shell pm path $packageName
+    if (-not $installed -and (Test-Path $AppApk)) {
+        Invoke-Adb $adb @('-s', $serial, 'install', '-r', $AppApk) | Out-Null
+    }
+    if (-not (Test-Path $AppApk) -and -not $installed) { throw "User app APK not found: $AppApk" }
+
+    # Start only after the backend and Metro are ready; this avoids the initial home-load race.
+    Invoke-Adb $adb @('-s', $serial, 'shell', 'am', 'force-stop', $packageName) | Out-Null
+    Invoke-Adb $adb @('-s', $serial, 'shell', 'monkey', '-p', $packageName, '1') | Out-Null
     Write-Host 'User app launched after backend and Metro became reachable.' -ForegroundColor Green
 }
 

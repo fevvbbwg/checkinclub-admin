@@ -2,7 +2,6 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import Image from "next/image";
 import { PageHeader } from "@/components/admin-shell";
 import { deleteAdminCheckin, getAdminCheckins, watchAdminRecordEvents, type AdminCheckIn } from "@/services/adminApi";
 import { Heart, MessageSquare, Search, Trash2 } from "lucide-react";
@@ -98,7 +97,7 @@ export default function CheckinsPage() {
               </div>
             </div>
             <p className="mt-4 whitespace-pre-wrap text-sm leading-relaxed text-slate-800">{item.note || "내용이 없습니다."}</p>
-            {item.proofImageUrl && <Image unoptimized width={640} height={160} src={item.proofImageUrl} alt="체크인 인증" className="mt-3 h-40 max-w-full rounded-xl border border-slate-200 object-cover" />}
+            {item.proofImageUrl && <img src={item.proofImageUrl} alt="체크인 인증" className="mt-3 h-40 max-w-full rounded-xl border border-slate-200 object-cover" />}
             <div className="mt-4 flex items-center gap-4 border-t border-slate-100 pt-3 text-xs font-bold text-slate-400">
               <span className="flex items-center gap-1"><Heart size={14} className="text-rose-500" />{item.likeCount}</span>
               <span className="flex items-center gap-1"><MessageSquare size={14} className="text-blue-500" />{item.commentCount}</span>

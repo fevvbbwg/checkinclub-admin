@@ -1,12 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import Image from "next/image";
-import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { ArrowLeft, ArrowUpRight, Flag, Heart, MessageSquare, Trash2 } from "lucide-react";
 import { PageHeader } from "@/components/admin-shell";
-import { deleteAdminCheckin, deleteAdminCheckinComment, getAdminCheckinComments, getAdminCheckinDetail, getAdminRecords, watchAdminRecordEvents, type AdminCheckIn, type AdminCheckInComment, type AdminRecord } from "@/services/adminApi";
+import { deleteAdminCheckin, deleteAdminCheckinComment, getAdminCheckinComments, getAdminCheckinDetail, getAdminRecords, type AdminCheckIn, type AdminCheckInComment, type AdminRecord } from "@/services/adminApi";
 
 function dateLabel(value: string | null) {
   if (!value) return "시간 정보 없음";
@@ -15,68 +13,51 @@ function dateLabel(value: string | null) {
 }
 
 export default function CheckinDetailPage({ checkInId }: { checkInId: number }) {
-  const router = useRouter();
   const [checkin, setCheckin] = useState<AdminCheckIn | null>(null);
   const [reports, setReports] = useState<AdminRecord[]>([]);
   const [comments, setComments] = useState<AdminCheckInComment[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     const controller = new AbortController();
     let active = true;
-    let sequence = 0;
-    const load = () => {
-      const currentSequence = ++sequence;
-      Promise.allSettled([
-        getAdminCheckinDetail(checkInId, controller.signal),
-        getAdminCheckinComments(checkInId, controller.signal),
-        getAdminRecords("REPORT", "", controller.signal),
-        getAdminRecords("ADMIN_AUDIT", "", controller.signal),
-      ]).then(([checkinResult, commentsResult, reportsResult, auditResult]) => {
-        if (!active || currentSequence !== sequence) return;
-        if (checkinResult.status === "fulfilled") setCheckin(checkinResult.value);
-        else setError(checkinResult.reason instanceof Error ? checkinResult.reason.message : "체크인 상세를 불러오지 못했습니다.");
-        const partialErrors: string[] = [];
-        if (commentsResult.status === "rejected") partialErrors.push("댓글");
-        if (reportsResult.status === "rejected") partialErrors.push("신고");
-        if (auditResult.status === "rejected") partialErrors.push("조치 이력");
-        if (checkinResult.status === "fulfilled") setError(partialErrors.length ? `${partialErrors.join(", ")} 조회에 실패했습니다. 표시된 정보는 최신이 아닐 수 있습니다.` : "");
-        if (commentsResult.status === "fulfilled") setComments(commentsResult.value);
-        const records = [
-          ...(reportsResult.status === "fulfilled" ? reportsResult.value : []),
-          ...(auditResult.status === "fulfilled" ? auditResult.value : []),
-        ].filter((record) => record.title.match(new RegExp(`CHECKIN\\s*#${checkInId}\\b`, "i")) || record.content?.includes(`checkin/${checkInId}`));
-        setReports(records.sort((a, b) => new Date(b.createdAt ?? 0).getTime() - new Date(a.createdAt ?? 0).getTime()));
-      }).finally(() => { if (active) setLoading(false); });
-    };
-    load();
-    void watchAdminRecordEvents("ALL", load, controller.signal);
+    Promise.allSettled([
+      getAdminCheckinDetail(checkInId, controller.signal),
+      getAdminCheckinComments(checkInId, controller.signal),
+      getAdminRecords("REPORT", "", controller.signal),
+      getAdminRecords("ADMIN_AUDIT", "", controller.signal),
+    ]).then(([checkinResult, commentsResult, reportsResult, auditResult]) => {
+      if (!active) return;
+      if (checkinResult.status === "fulfilled") setCheckin(checkinResult.value);
+      else setError(checkinResult.reason instanceof Error ? checkinResult.reason.message : "체크인 상세를 불러오지 못했습니다.");
+      if (commentsResult.status === "fulfilled") setComments(commentsResult.value);
+      const records = [
+        ...(reportsResult.status === "fulfilled" ? reportsResult.value : []),
+        ...(auditResult.status === "fulfilled" ? auditResult.value : []),
+      ].filter((record) => record.title.match(new RegExp(`CHECKIN\\s*#${checkInId}\\b`, "i")) || record.content?.includes(`checkin/${checkInId}`));
+      setReports(records.sort((a, b) => new Date(b.createdAt ?? 0).getTime() - new Date(a.createdAt ?? 0).getTime()));
+    }).finally(() => { if (active) setLoading(false); });
     return () => { active = false; controller.abort(); };
   }, [checkInId]);
 
   async function removeComment(comment: AdminCheckInComment) {
-    if (busy) return;
     const reason = window.prompt("댓글 삭제 사유를 입력해 주세요.");
     if (!reason?.trim()) return;
-    setBusy(true);
     try {
       await deleteAdminCheckinComment(comment.commentId, reason.trim());
       setComments((current) => current.filter((item) => item.commentId !== comment.commentId));
-      setCheckin(await getAdminCheckinDetail(checkInId));
-    } catch (cause) { setError(cause instanceof Error ? cause.message : "댓글 삭제 결과를 확인하지 못했습니다."); }
-    finally { setBusy(false); }
+      setCheckin((current) => current ? { ...current, commentCount: Math.max(0, current.commentCount - 1) } : current);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "댓글을 삭제하지 못했습니다.");
+    }
   }
 
   async function removeCheckin() {
-    if (busy) return;
     const reason = window.prompt("체크인 삭제 사유를 입력해 주세요.");
     if (!reason?.trim() || !window.confirm("이 체크인을 삭제할까요?")) return;
-    setBusy(true);
-    try { await deleteAdminCheckin(checkInId, reason.trim()); router.push("/checkins"); }
-    catch (cause) { setError(cause instanceof Error ? cause.message : "체크인을 삭제하지 못했습니다."); }
-    finally { setBusy(false); }
+    await deleteAdminCheckin(checkInId, reason.trim());
+    window.location.assign("/checkins");
   }
 
   if (loading) return <div className="rounded-2xl border border-slate-200 bg-white p-10 text-center text-sm text-slate-500">체크인 상세를 불러오는 중...</div>;
@@ -95,7 +76,7 @@ export default function CheckinDetailPage({ checkInId }: { checkInId: number }) 
         {checkin.userId && <Link href={`/users/${checkin.userId}`} className="ml-auto inline-flex items-center gap-1 font-semibold text-blue-700">회원 상세 <ArrowUpRight size={13}/></Link>}
       </div>
       <p className="mt-5 whitespace-pre-wrap text-sm leading-6 text-slate-800">{checkin.note || "내용이 없습니다."}</p>
-      {checkin.proofImageUrl && <a href={checkin.proofImageUrl} target="_blank" rel="noreferrer" className="mt-4 inline-block"><Image unoptimized width={800} height={600} src={checkin.proofImageUrl} alt="체크인 인증 사진" className="max-h-96 max-w-full rounded-xl border border-slate-200 object-contain"/></a>}
+      {checkin.proofImageUrl && <a href={checkin.proofImageUrl} target="_blank" rel="noreferrer" className="mt-4 inline-block"><img src={checkin.proofImageUrl} alt="체크인 인증 사진" className="max-h-96 max-w-full rounded-xl border border-slate-200 object-contain"/></a>}
     </section>
     <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
       <h2 className="mb-3 flex items-center gap-2 text-sm font-bold text-slate-900"><MessageSquare size={16}/>댓글 <span className="ml-auto text-xs text-slate-400">{comments.length}건</span></h2>

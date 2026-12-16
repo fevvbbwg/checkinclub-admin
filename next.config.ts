@@ -2,8 +2,6 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
     devIndicators: false,
-    // Avoid child-process startup failures in Turbopack PostCSS on Windows.
-    experimental: { turbopackPluginRuntimeStrategy: "workerThreads" },
     async redirects() {
         return [
             {
