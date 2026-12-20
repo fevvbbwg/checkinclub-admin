@@ -13,7 +13,7 @@ import {
 } from "@/services/adminApi";
 
 const config = {
-  users: { eyebrow: "USER STATISTICS", title: "회원·목표 통계", description: "기간별 실제 참여와 목표 진행을 확인하고 활동이 낮은 크루를 찾습니다." },
+  users: { eyebrow: "USER STATISTICS", title: "회원·목표 통계", description: "기간별 실제 참여와 목표 진행을 확인합니다." },
   checkins: { eyebrow: "CHECK-IN STATISTICS", title: "체크인 통계", description: "기간별 체크인 수와 실제 참여 회원 수를 확인합니다." },
   reports: { eyebrow: "REPORT STATISTICS", title: "신고·요청 통계", description: "신고 유형과 처리 시간, 반복 신고 대상, 회원 데이터 요청을 확인합니다." },
 } as const;
@@ -104,8 +104,8 @@ export function AdminStatsPage({ kind }: { kind: Kind }) {
     ];
     return [
       { label: "기간 내 신고", value: stats.reports, href: "/inbox" },
-      { label: "미처리 신고", value: stats.openReports, href: "/inbox" },
-      { label: "평균 신고 처리 시간", value: stats.reportsWithResolutionTime ? `${stats.averageReportResolutionHours}시간` : "—", hint: `완료 시각이 기록된 신고 ${numberLabel(stats.reportsWithResolutionTime)}건 기준` },
+      { label: "기간 내 미처리 신고", value: stats.openReports, href: "/inbox" },
+      { label: "평균 신고 처리 시간", value: stats.reportsWithResolutionTime && stats.averageReportResolutionHours !== null ? `${stats.averageReportResolutionHours}시간` : "—", hint: stats.reportsWithResolutionTime ? `완료 시각이 기록된 신고 ${numberLabel(stats.reportsWithResolutionTime)}건 기준` : "신고 완료 시각을 저장하지 않아 아직 계산할 수 없습니다." },
       { label: "반복 신고 대상", value: stats.repeatedReportTargets, href: "/inbox", hint: "기간 내 같은 대상에 2회 이상 접수" },
       { label: "기간 내 탈퇴·데이터 요청", value: stats.dataRequests, href: "/users/requests" },
       { label: "누적 신고 기록", value: summary?.totalReports ?? "—", href: "/inbox" },
@@ -154,6 +154,7 @@ export function AdminStatsPage({ kind }: { kind: Kind }) {
           : <article key={metric.label} className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">{content}</article>;
       })}
     </section>
+    {data && kind === "users" && data.lowParticipationCrews === null && <p className="text-xs text-slate-500">크루별 참여율은 현재 통계에 포함되지 않습니다.</p>}
 
     <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -175,9 +176,9 @@ export function AdminStatsPage({ kind }: { kind: Kind }) {
       {kind === "users" && <p className="mt-3 text-[11px] text-slate-400">일시 정지 수치는 해당 날짜에 시작한 목표 가운데 현재 일시 정지 상태인 건수입니다.</p>}
     </section>
 
-    {data && kind === "users" && <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+    {data && kind === "users" && data.lowParticipationCrews !== null && <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-4"><div><h2 className="text-sm font-bold text-slate-900">참여율이 낮거나 활동이 줄어든 크루</h2><p className="mt-1 text-xs text-slate-500">참여율 50% 미만 또는 직전 기간 대비 10%p 이상 감소한 크루입니다.</p></div><Link href="/crews/inactive" className="text-xs font-semibold text-blue-700">비활성 크루 보기 <ArrowUpRight size={13} className="inline"/></Link></div>
-      {data?.lowParticipationCrews.length ? <div className="divide-y divide-slate-100">{data.lowParticipationCrews.slice(0, 10).map((crew) => <Link key={crew.crewId} href={`/crews/${crew.crewId}`} className="flex flex-wrap items-center gap-3 px-5 py-3 hover:bg-slate-50"><span className="min-w-0 flex-1 truncate text-sm font-semibold text-slate-800">{crew.crewName}</span><span className="text-xs text-slate-500">참여 {crew.activeMembers}/{crew.currentMembers}명 · 직전 {crew.previousActiveMembers}명</span><strong className={`w-16 text-right text-sm ${crew.participationRate < 25 ? "text-rose-700" : "text-slate-700"}`}>{crew.participationRate}%</strong><span className={`w-16 text-right text-xs font-semibold ${crew.participationChangePercentagePoints < 0 ? "text-rose-700" : "text-emerald-700"}`}>{crew.participationChangePercentagePoints > 0 ? "+" : ""}{crew.participationChangePercentagePoints}%p</span><ArrowUpRight size={14} className="text-slate-400"/></Link>)}</div> : <p className="p-8 text-center text-sm text-slate-400">참여 크루가 없습니다.</p>}
+      {data.lowParticipationCrews.length ? <div className="divide-y divide-slate-100">{data.lowParticipationCrews.slice(0, 10).map((crew) => <Link key={crew.crewId} href={`/crews/${crew.crewId}`} className="flex flex-wrap items-center gap-3 px-5 py-3 hover:bg-slate-50"><span className="min-w-0 flex-1 truncate text-sm font-semibold text-slate-800">{crew.crewName}</span><span className="text-xs text-slate-500">참여 {crew.activeMembers}/{crew.currentMembers}명 · 직전 {crew.previousActiveMembers}명</span><strong className={`w-16 text-right text-sm ${crew.participationRate < 25 ? "text-rose-700" : "text-slate-700"}`}>{crew.participationRate}%</strong><span className={`w-16 text-right text-xs font-semibold ${crew.participationChangePercentagePoints < 0 ? "text-rose-700" : "text-emerald-700"}`}>{crew.participationChangePercentagePoints > 0 ? "+" : ""}{crew.participationChangePercentagePoints}%p</span><ArrowUpRight size={14} className="text-slate-400"/></Link>)}</div> : <p className="p-8 text-center text-sm text-slate-400">참여 크루가 없습니다.</p>}
       <p className="border-t border-slate-100 px-5 py-3 text-[11px] text-slate-400">현재 인원 기준이며, 과거에 탈퇴한 회원의 체크인이 포함될 수 있습니다.</p>
     </section>}
 
